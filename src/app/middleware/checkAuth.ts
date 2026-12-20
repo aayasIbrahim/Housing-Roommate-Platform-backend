@@ -9,87 +9,87 @@ import httpStatus from "http-status";
 import { AppError } from "../utils/AppError";
 
 export interface RequestUser {
-  email: string;
-  userId: string;
-  role: Role;
+	email: string;
+	userId: string;
+	role: Role;
 }
 declare global {
-  namespace Express {
-    interface Request {
-      user?: RequestUser;
-    }
-  }
+	namespace Express {
+		interface Request {
+			user?: RequestUser;
+		}
+	}
 }
 
 // auth(Role.ADMIN, Role.USER, Role.Author)
 // auth() => ...requiredRoles => [Role.ADMIN, Role.USER, Role.AUTHOR]
 export const auth = (...requiredRoles: Role[]) => {
-  return catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-    const bearerToken = req.headers.authorization?.startsWith("Bearer ")
-      ? req.headers.authorization.slice(7).trim()
-      : undefined;
+	return catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+		const bearerToken = req.headers.authorization?.startsWith("Bearer ")
+			? req.headers.authorization.slice(7).trim()
+			: undefined;
 
-    // An explicit Authorization header wins over the cookie so that the CSRF
-    // exemption for header-based clients stays consistent with the token used.
-    const token = bearerToken || req.cookies.accessToken;
+		// An explicit Authorization header wins over the cookie so that the CSRF
+		// exemption for header-based clients stays consistent with the token used.
+		const token = bearerToken || req.cookies.accessToken;
 
-    if (!token) {
-      throw new AppError(
-        httpStatus.UNAUTHORIZED,
-        "You are not logged in. Please log in to access this resource.",
-      );
-    }
+		if (!token) {
+			throw new AppError(
+				httpStatus.UNAUTHORIZED,
+				"You are not logged in. Please log in to access this resource.",
+			);
+		}
 
-    const verifiedToken = jwtUtils.verifyToken(token, config.jwt_access_secret);
+		const verifiedToken = jwtUtils.verifyToken(token, config.jwt_access_secret);
 
-    if (!verifiedToken.success) {
-      throw new AppError(httpStatus.UNAUTHORIZED, verifiedToken.error);
-    }
+		if (!verifiedToken.success) {
+			throw new AppError(httpStatus.UNAUTHORIZED, verifiedToken.error);
+		}
 
-    const { email, userId, role } = verifiedToken.data as JwtPayload;
+		const { email, userId, role } = verifiedToken.data as JwtPayload;
 
-    if (requiredRoles.length && !requiredRoles.includes(role)) {
-      throw new AppError(
-        httpStatus.FORBIDDEN,
-        "Forbidden. You don't have permission to access this resource.",
-      );
-    }
+		if (requiredRoles.length && !requiredRoles.includes(role)) {
+			throw new AppError(
+				httpStatus.FORBIDDEN,
+				"Forbidden. You don't have permission to access this resource.",
+			);
+		}
 
-    const user = await prisma.user.findUnique({
-      where: {
-        id: userId,
-        email,
-        role,
-      },
-    });
+		const user = await prisma.user.findUnique({
+			where: {
+				id: userId,
+				email,
+				role,
+			},
+		});
 
-    if (!user) {
-      throw new AppError(
-        httpStatus.UNAUTHORIZED,
-        "User not found. Please log in again.",
-      );
-    }
+		if (!user) {
+			throw new AppError(
+				httpStatus.UNAUTHORIZED,
+				"User not found. Please log in again.",
+			);
+		}
 
-    if (user.isDeleted || user.status === "DELETED") {
-      throw new AppError(
-        httpStatus.UNAUTHORIZED,
-        "This account no longer exists. Please log in again.",
-      );
-    }
+		if (user.status === "DELETED") {
+			throw new AppError(
+				httpStatus.UNAUTHORIZED,
+				"This account no longer exists. Please log in again.",
+			);
+		}
 
-    if (user.status === "BLOCKED") {
-      throw new AppError(
-        httpStatus.FORBIDDEN,
-        "Your account has been blocked. Please contact support.",
-      );
-    }
+		if (user.status === "BLOCKED") {
+			throw new AppError(
+				httpStatus.FORBIDDEN,
+				"Your account has been blocked. Please contact support.",
+			);
+		}
 
-    req.user = {
-      email,
-      userId,
-      role,
-    };
+		req.user = {
+			email,
+			userId,
+			role,
+		};
 
-    next();
-  });
+		next();
+	});
 };

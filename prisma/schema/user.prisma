@@ -1,28 +1,50 @@
 model User {
-  id                 String             @id @default(uuid()) @db.Uuid
-  email              String             @unique @db.VarChar(320)
-  password           String?            @db.VarChar(255)
-  emailVerified      Boolean            @default(false)
-  firstName          String             @db.VarChar(100)
-  middleName         String?            @db.VarChar(100)
-  lastName           String             @db.VarChar(100)
-  phone              String?            @db.VarChar(32)
-  imageUrl           String             @default("") @db.VarChar(2048)
-  imagePublicId      String             @default("") @db.VarChar(255)
-  role               Role               @default(SEEKER)
-  isActive           Boolean            @default(true)
-  emailVerifiedAt    DateTime?
-  googleId           String?            @unique
-  authProvider       AuthProvider       @default(CREDENTIAL)
-  status             UserStatus         @default(ACTIVE)
-  needPasswordChange Boolean            @default(false)
-  isDeleted          Boolean            @default(false)
-  deletedAt          DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  
+  id                   String       @id @default(uuid()) @db.Uuid
+  email                String       @unique @db.VarChar(320)
+  password             String?      @db.VarChar(255)
+  emailVerified        Boolean      @default(false)
+  firstName            String       @db.VarChar(100)
+  middleName           String?      @db.VarChar(100)
+  lastName             String?      @db.VarChar(100)
+  phone                String?      @db.VarChar(32)
+  imageUrl             String?      @db.VarChar(2048)
+  imagePublicId        String?      @db.VarChar(255)
+  role                 Role         @default(SEEKER)
+  emailVerifiedAt      DateTime?
+  googleId             String?      @unique
+  authProvider         AuthProvider @default(CREDENTIAL)
+  status               UserStatus   @default(ACTIVE)
+  needPasswordChange   Boolean      @default(false)
+  deletedAt            DateTime?
+  lastLoginAt          DateTime?
+  stripeAccountId      String?      @unique @db.VarChar(255)
+  stripeChargesEnabled Boolean      @default(false)
+  stripePayoutsEnabled Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  profile               UserProfile?
+  ownerApplications     OwnerApplication[]
+  reviewedApplications  OwnerApplication[]         @relation("OwnerApplicationReviewer")
+  ownerDocuments        OwnerApplicationDocument[]
+  properties            Property[]
+  reviewedProperties    Property[]                 @relation("PropertyReviewer")
+  seekerBookings        Booking[]                  @relation("BookingSeeker")
+  ownerBookings         Booking[]                  @relation("BookingOwner")
+  payments              Payment[]
+  ownerPayments         Payment[]                  @relation("PaymentOwner")
+  reviews               Review[]
+  favorites             Favorite[]
+  conversationsAsSeeker Conversation[]             @relation("ConversationSeeker")
+  conversationsAsOwner  Conversation[]             @relation("ConversationOwner")
+  sentMessages          Message[]                  @relation("MessageSender")
+  filedReports          Report[]                   @relation("ReportReporter")
+  reportsAgainstMe      Report[]                   @relation("ReportTargetUser")
+  assignedReports       Report[]                   @relation("ReportAssignee")
+  notifications         Notification[]
+  adminActions          AdminAuditLog[]            @relation("AdminAuditActor")
+
   @@index([role])
-  @@index([isActive])
   @@index([status])
   @@index([deletedAt])
   @@map("users")
