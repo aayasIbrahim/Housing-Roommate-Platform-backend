@@ -1,0 +1,62 @@
+model Property {
+  id              String            @id @default(uuid()) @db.Uuid
+  ownerId         String            @db.Uuid
+  reviewedById    String?           @db.Uuid
+  title           String            @db.VarChar(180)
+  description     String            @db.Text
+  propertyType    PropertyType
+  furnishing      FurnishingStatus?
+  status          ListingStatus     @default(DRAFT)
+  rejectionReason String?           @db.Text
+  addressLine     String            @db.VarChar(255)
+  city            String            @db.VarChar(100)
+  region          String?           @db.VarChar(100)
+  postalCode      String?           @db.VarChar(32)
+  countryCode     String            @db.Char(2)
+  latitude        Decimal?          @db.Decimal(9, 6)
+  longitude       Decimal?          @db.Decimal(9, 6)
+  bedrooms        Int               @default(1)
+  bathrooms       Decimal           @default(1) @db.Decimal(3, 1)
+  maxOccupants    Int               @default(1)
+  rentAmount      Decimal           @db.Decimal(12, 2)
+  currency        String            @default("USD") @db.Char(3)
+  rentalPeriod    RentalPeriod      @default(MONTHLY)
+  securityDeposit Decimal?          @db.Decimal(12, 2)
+  minimumStay     Int?
+  availableFrom   DateTime?
+  houseRules      String?           @db.Text
+  amenities       String[]          @default([])
+  viewsCount      Int               @default(0)
+  publishedAt     DateTime?
+  reviewedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  owner           User              @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  reviewedBy      User?             @relation("PropertyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  images          PropertyImage[]
+  bookings        Booking[]
+  favorites       Favorite[]
+  reviews         Review[]
+  conversations   Conversation[]
+  reports         Report[]
+
+  @@index([ownerId, status])
+  @@index([status, city, rentAmount])
+  @@index([status, availableFrom])
+  @@map("properties")
+}
+
+model PropertyImage {
+  id         String   @id @default(uuid()) @db.Uuid
+  propertyId String   @db.Uuid
+  url        String   @db.VarChar(2048)
+  publicId   String?  @db.VarChar(255)
+  altText    String?  @db.VarChar(255)
+  isPrimary  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, sortOrder])
+  @@map("property_images")
+}

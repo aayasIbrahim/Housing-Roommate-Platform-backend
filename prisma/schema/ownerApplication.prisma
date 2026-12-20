@@ -1,0 +1,36 @@
+model OwnerApplication {
+  id              String                     @id @default(uuid()) @db.Uuid
+  applicantId     String                     @db.Uuid
+  status          OwnerApplicationStatus     @default(PENDING)
+  businessName    String?                    @db.VarChar(150)
+  message         String?                    @db.Text
+  emailVerified   Boolean                    @default(false)
+  verifiedAt      DateTime?
+  rejectionReason String?                    @db.Text
+  reviewedById    String?                    @db.Uuid
+  reviewedAt      DateTime?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  applicant       User                       @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  reviewedBy      User?                      @relation("OwnerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  documents       OwnerApplicationDocument[]
+
+  @@index([applicantId, status])
+  @@index([status, createdAt])
+  @@map("owner_applications")
+}
+
+model OwnerApplicationDocument {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @db.Uuid
+  uploadedById  String            @db.Uuid
+  type          OwnerDocumentType
+  fileUrl       String            @db.VarChar(2048)
+  filePublicId  String?           @db.VarChar(255)
+  createdAt     DateTime          @default(now())
+  application   OwnerApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  uploadedBy    User              @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@map("owner_application_documents")
+}

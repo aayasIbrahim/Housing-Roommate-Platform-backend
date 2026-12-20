@@ -1,0 +1,65 @@
+model Payment {
+  id                      String          @id @default(uuid()) @db.Uuid
+  // Optional so standalone PLATFORM_FEE payments (not tied to a booking) work.
+  bookingId               String?         @db.Uuid
+  payerId                 String          @db.Uuid
+  ownerId                 String          @db.Uuid
+  provider                PaymentProvider @default(STRIPE)
+  purpose                 PaymentPurpose
+  status                  PaymentStatus   @default(PENDING)
+  amount                  Decimal         @db.Decimal(12, 2)
+  platformFee             Decimal         @default(0) @db.Decimal(12, 2)
+  currency                String          @db.Char(3)
+  stripePaymentIntentId   String?         @unique @db.VarChar(255)
+  stripeCheckoutSessionId String?         @unique @db.VarChar(255)
+  stripeTransferId        String?         @unique @db.VarChar(255)
+  idempotencyKey          String?         @unique @db.VarChar(255)
+  failureCode             String?         @db.VarChar(100)
+  failureMessage          String?         @db.Text
+  metadata                Json?
+  paidAt                  DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  booking                 Booking?        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  payer                   User            @relation(fields: [payerId], references: [id], onDelete: Restrict)
+  owner                   User            @relation("PaymentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  refunds                 Refund[]
+
+  @@index([bookingId, status])
+  @@index([payerId, createdAt])
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model Refund {
+  id             String       @id @default(uuid()) @db.Uuid
+  paymentId      String       @db.Uuid
+  status         RefundStatus @default(PENDING)
+  amount         Decimal      @db.Decimal(12, 2)
+  reason         String?      @db.Text
+  stripeRefundId String?      @unique @db.VarChar(255)
+  failureReason  String?      @db.Text
+  processedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  payment        Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, status])
+  @@map("refunds")
+}
+
+model StripeWebhookEvent {
+  id              String    @id @db.VarChar(255)
+  eventType       String    @db.VarChar(150)
+  payload         Json
+  processedAt     DateTime?
+  processingError String?   @db.Text
+  attempts        Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([eventType, processedAt])
+  @@index([processedAt, createdAt])
+  @@map("stripe_webhook_events")
+}

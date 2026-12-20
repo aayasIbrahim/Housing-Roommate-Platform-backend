@@ -1,0 +1,22 @@
+model UserProfile {
+  id                    String        @id @default(uuid()) @db.Uuid
+  userId                String        @unique @db.Uuid
+  bio                   String?       @db.Text
+  gender                Gender?
+  occupation            String?       @db.VarChar(120)
+  university            String?       @db.VarChar(180)
+  hasPets               Boolean?
+  isSmoker              Boolean?
+  preferredPropertyType PropertyType?
+  preferredCity         String?       @db.VarChar(100)
+  budgetMin             Decimal?      @db.Decimal(12, 2)
+  budgetMax             Decimal?      @db.Decimal(12, 2)
+  moveInDate            DateTime?
+  languages             String[]      @default([])
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([preferredCity])
+  @@map("user_profiles")
+}
