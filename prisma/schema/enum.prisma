@@ -1,0 +1,16 @@
+enum Role {
+  SEEKER
+  HOST
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+  DELETED
+}
+
+
+enum AuthProvider {
+  GOOGLE
+  CREDENTIAL
+}
