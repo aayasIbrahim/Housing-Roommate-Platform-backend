@@ -8,88 +8,88 @@ import { redisClient } from "./app/lib/redis";
 let server: Server | undefined;
 
 const connectDB = async (): Promise<void> => {
-	try {
-		await prisma.$connect();
-		console.log("Database connected successfully");
-	} catch (error) {
-		console.error("Failed to connect to the database:", error);
-		throw error;
-	}
+  try {
+    await prisma.$connect();
+    console.log("Database connected successfully");
+  } catch (error) {
+    console.error("Failed to connect to the database:", error);
+    throw error;
+  }
 };
 
 const connectRedis = async (): Promise<void> => {
-	// Redis is optional (OTP/rate-limit cache). Missing env vars must not
-	// stop the API from booting.
-	if (!config.redis_host) {
-		console.warn(
-			"Redis skipped: REDIS_HOST is not set in .env (see .env.example)",
-		);
-		return;
-	}
+  // Redis is optional (OTP/rate-limit cache). Missing env vars must not
+  // stop the API from booting.
+  if (!config.redis_host) {
+    console.warn(
+      "Redis skipped: REDIS_HOST is not set in .env (see .env.example)",
+    );
+    return;
+  }
 
-	try {
-		if (!redisClient.isOpen) {
-			await redisClient.connect();
-		}
-		console.log("Redis connected successfully");
-	} catch (error) {
-		console.warn("Redis connection failed, continuing without Redis:", error);
-	}
+  try {
+    if (!redisClient.isOpen) {
+      await redisClient.connect();
+    }
+    console.log("Redis connected successfully");
+  } catch (error) {
+    console.warn("Redis connection failed, continuing without Redis:", error);
+  }
 };
 
 const gracefulShutdown = async (signal: string): Promise<void> => {
-	console.log(`${signal} received. Shutting down gracefully...`);
+  console.log(`${signal} received. Shutting down gracefully...`);
 
-	if (!server) {
-		process.exit(0);
-	}
+  if (!server) {
+    process.exit(0);
+  }
 
-	server.close(async () => {
-		try {
-			await prisma.$disconnect();
-		} catch {
-			// Ignore disconnect errors during shutdown.
-		}
+  server.close(async () => {
+    try {
+      await prisma.$disconnect();
+    } catch {
+      // Ignore disconnect errors during shutdown.
+    }
 
-		if (redisClient.isOpen) {
-			await redisClient.quit().catch(() => undefined);
-		}
+    if (redisClient.isOpen) {
+      await redisClient.quit().catch(() => undefined);
+    }
 
-		console.log("Server closed. Goodbye!");
-		process.exit(0);
-	});
+    console.log("Server closed. Goodbye!");
+    process.exit(0);
+  });
 
-	// Force exit if connections hang during shutdown.
-	setTimeout(() => process.exit(1), 10_000).unref();
+  // Force exit if connections hang during shutdown.
+  setTimeout(() => process.exit(1), 10_000).unref();
 };
 
 const bootstrap = async (): Promise<void> => {
-	await connectDB();
-	await connectRedis();
+  await connectDB();
+  await connectRedis();
 
-	await deleteUnverifiedOwnerApplications();
+  await deleteUnverifiedOwnerApplications();
 
-	const port = Number(config.port) || 5000;
+  const port = Number(config.port) || 5000;
 
-	server = app.listen(port, () => {
-		console.log(`Server is running on port ${port}`);
-	});
+  server = app.listen(port, () => {
+    console.log(`Server is running on port ${port}`);
+  });
 };
 
 bootstrap().catch((error) => {
-	console.error("Failed to start the server:", error);
-	process.exit(1);
+  console.error("Failed to start the server:", error);
+  process.exit(1);
 });
 
 process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => void gracefulShutdown("SIGINT"));
 
 process.on("unhandledRejection", (error) => {
-	console.error("Unhandled Rejection:", error);
-	void gracefulShutdown("UNHANDLED_REJECTION");
+  console.error("Unhandled Rejection:", error);
+  void gracefulShutdown("UNHANDLED_REJECTION");
 });
 
 process.on("uncaughtException", (error) => {
-	console.error("Uncaught Exception:", error);
-	void gracefulShutdown("UNCAUGHT_EXCEPTION");
+  console.error("Uncaught Exception:", error);
+  void gracefulShutdown("UNCAUGHT_EXCEPTION");
 });

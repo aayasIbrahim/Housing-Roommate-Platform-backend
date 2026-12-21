@@ -8,16 +8,17 @@ import { csrfProtection } from "./app/middleware/csrfProtection";
 import { globalErrorHandler } from "./app/middleware/globalErrorHandler";
 import { notFound } from "./app/middleware/notFound";
 import { apiRateLimiter } from "./app/middleware/rateLimiter";
-import { Routes } from "./app/routes";
+
 import { sendResponse } from "./app/utils/sendResponse";
+import { AuthRoutes } from "./app/module/auth/auth.route";
 
 const app: Application = express();
 
 app.use(
-	cors({
-		origin: config.frontend_url,
-		credentials: true,
-	}),
+  cors({
+    origin: config.frontend_url,
+    credentials: true,
+  }),
 );
 app.use(cookieParser());
 app.use(apiRateLimiter);
@@ -32,38 +33,38 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/", (_req, res) => {
-	sendResponse(res, {
-		success: true,
-		statusCode: httpStatus.OK,
-		message: "Housing & Roommate Platform API is running",
-		data: null,
-	});
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Housing & Roommate Platform API is running",
+    data: null,
+  });
 });
 
 app.get("/health", async (_req, res) => {
-	let database: "connected" | "disconnected" = "disconnected";
+  let database: "connected" | "disconnected" = "disconnected";
 
-	try {
-		await prisma.$queryRaw`SELECT 1`;
-		database = "connected";
-	} catch {
-		// DB down — health endpoint still responds so monitors can see it.
-	}
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    database = "connected";
+  } catch {
+    // DB down — health endpoint still responds so monitors can see it.
+  }
 
-	sendResponse(res, {
-		success: true,
-		statusCode: httpStatus.OK,
-		message: "Server is healthy",
-		data: {
-			uptime: process.uptime(),
-			timestamp: new Date().toISOString(),
-			environment: config.node_env,
-			database,
-		},
-	});
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Server is healthy",
+    data: {
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+      environment: config.node_env,
+      database,
+    },
+  });
 });
 
-app.use("/api/v1", Routes);
+app.use("/api/v1/auth", AuthRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);
