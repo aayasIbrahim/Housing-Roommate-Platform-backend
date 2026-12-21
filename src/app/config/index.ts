@@ -25,7 +25,7 @@ export default {
 	jwt_access_expires_in: process.env.JWT_ACCESS_EXPIRES_IN!,
 	jwt_refresh_expires_in: process.env.JWT_REFRESH_EXPIRES_IN!,
 	google_client_id: process.env.GOOGLE_CLIENT_ID!,
-	// Seed users (npm run seed) — sob email/password .env theke asbe
+	
 	tester_admin_first_name: process.env.TESTER_ADMIN_FIRST_NAME!,
 	tester_admin_last_name: process.env.TESTER_ADMIN_LAST_NAME!,
 	tester_admin_email: process.env.TESTER_ADMIN_EMAIL!,

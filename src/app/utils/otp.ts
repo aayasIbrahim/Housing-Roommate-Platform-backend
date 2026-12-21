@@ -31,10 +31,7 @@ export const assertOtpAttemptsAllowed = async (
 /**
  * Records a failed OTP attempt. The counter expires with the OTP window.
  */
-export const registerOtpFailure = async (
-  scope: string,
-  identifier: string,
-) => {
+export const registerOtpFailure = async (scope: string, identifier: string) => {
   const key = attemptKey(scope, identifier);
   const attempts = await redisClient.incr(key);
 
@@ -50,9 +47,54 @@ export const registerOtpFailure = async (
   }
 };
 
-export const resetOtpAttempts = async (
-  scope: string,
-  identifier: string,
-) => {
+export const resetOtpAttempts = async (scope: string, identifier: string) => {
   await redisClient.del(attemptKey(scope, identifier));
 };
+
+//   scope: "verify-email" | "forgot-password",
+//   user: { firstName: string; email: string },
+// ): Promise<void> => {
+//   await assertResendAllowed(scope, user.email);
+
+//   const otp = generateOtp();
+
+//   await storeOtp(scope, user.email, otp);
+//   await resetOtpAttempts(scope, user.email);
+//   await markOtpResent(scope, user.email);
+
+//   if (scope === "verify-email") {
+// 	await sendVerificationEmail(user, otp);
+//   } else {
+// 	await sendForgotPasswordEmail(user, otp);
+//   }
+// };
+
+// export const assertOtpMatches = async (
+//   scope: "verify-email" | "forgot-password",
+//   email: string,
+//   otp: string,
+// ): Promise<void> => {
+//   await assertOtpAttemptsAllowed(scope, email);
+
+//   const storedOtp = await getStoredOtp(scope, email);
+
+//   if (!storedOtp) {
+// 	throw new AppError(
+// 	  httpStatus.BAD_REQUEST,
+// 	  "OTP expired or not requested. Please request a new OTP.",
+// 	);
+//   }
+
+//   if (storedOtp !== otp) {
+// 	await registerOtpFailure(scope, email); // limit hoile ekhanei 429 dibe
+// 	throw new AppError(httpStatus.UNAUTHORIZED, "Invalid OTP");
+//   }
+// };
+
+// export const clearOtp = async (
+//   scope: "verify-email" | "forgot-password",
+//   email: string,
+// ): Promise<void> => {
+//   await deleteOtp(scope, email);
+//   await resetOtpAttempts(scope, email);
+// };
