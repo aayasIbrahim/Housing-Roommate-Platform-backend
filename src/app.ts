@@ -11,6 +11,7 @@ import { apiRateLimiter } from "./app/middleware/rateLimiter";
 
 import { sendResponse } from "./app/utils/sendResponse";
 import { AuthRoutes } from "./app/module/auth/auth.route";
+import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerApplication.route";
 
 const app: Application = express();
 
@@ -65,6 +66,7 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/v1/auth", AuthRoutes);
+app.use("/api/v1/owner-applications", OwnerApplicationRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);

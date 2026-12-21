@@ -1,8 +1,14 @@
 import httpStatus from "http-status";
-import type { OwnerDocumentType } from "../../../generated/prisma/enums";
+import {
+  AdminAuditType,
+  NotificationType,
+  OwnerApplicationStatus,
+  Role,
+  type OwnerDocumentType,
+} from "../../../generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { buildPaginationMeta, getPagination } from "../../utils/pagination";
+import { buildPaginationMeta, } from "../../utils/pagination";
 import type { IQuery } from "../../interfaces";
 import type {
   ApplyOwnerPayload,
@@ -10,46 +16,13 @@ import type {
   ReviewOwnerApplicationPayload,
 } from "./ownerApplication.interface";
 import {
+  applicationInclude,
   deleteFromCloudinary,
+  paginate,
   uploadToCloudinary,
+
 } from "./ownerApplication.utils";
 
-const applicationInclude = {
-  applicant: {
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      imageUrl: true,
-      role: true,
-      emailVerified: true,
-    },
-  },
-  reviewedBy: {
-    select: { id: true, email: true, firstName: true, lastName: true },
-  },
-  documents: {
-    orderBy: { createdAt: "asc" as const },
-  },
-};
-
-const VALID_STATUSES = [
-  "PENDING",
-  "APPROVED",
-  "REJECTED",
-  "WITHDRAWN",
-] as const;
-
-const paginate = (query: IQuery) =>
-  getPagination({
-    query,
-    allowedSortFields: ["createdAt", "updatedAt"],
-    defaultSortBy: "createdAt",
-    defaultLimit: 10,
-    maxLimit: 100,
-  });
 
 /** SEEKER account theke owner hobar jonno apply. */
 const apply = async (userId: string, payload: ApplyOwnerPayload) => {
@@ -66,14 +39,14 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
     throw new AppError(httpStatus.NOT_FOUND, "User not found");
   }
 
-  if (user.role === "ADMIN") {
+  if (user.role === Role.ADMIN) {
     throw new AppError(
       httpStatus.FORBIDDEN,
       "Admin cannot apply to become an owner",
     );
   }
 
-  if (user.role === "OWNER") {
+  if (user.role === Role.OWNER) {
     throw new AppError(httpStatus.BAD_REQUEST, "You are already an owner");
   }
 
@@ -87,11 +60,11 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
   // Ek somoye ekta PENDING application-i thakte parbe (DB te partial
   // unique nai, tai service e check)
   const existingApplication = await prisma.ownerApplication.findFirst({
-    where: { applicantId: userId, status: { in: ["PENDING", "APPROVED"] } },
+    where: { applicantId: userId, status: { in: [OwnerApplicationStatus.PENDING, OwnerApplicationStatus.APPROVED] } },
     select: { id: true, status: true },
   });
 
-  if (existingApplication?.status === "PENDING") {
+  if (existingApplication?.status === OwnerApplicationStatus.PENDING) {
     throw new AppError(
       httpStatus.CONFLICT,
       "You already have a pending owner application",
@@ -118,7 +91,7 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
 
   // Admin der notify koro
   const admins = await prisma.user.findMany({
-    where: { role: "ADMIN" },
+    where: { role: Role.ADMIN },
     select: { id: true },
   });
 
@@ -126,7 +99,7 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
     await prisma.notification.createMany({
       data: admins.map((admin) => ({
         userId: admin.id,
-        type: "OWNER_APPLICATION" as const,
+        type: NotificationType.OWNER_APPLICATION ,
         title: "New owner application",
         body: "A seeker has applied to become an owner. Please review it.",
         data: { applicationId: application.id },
@@ -168,7 +141,7 @@ const getApplicationById = async (requester: Requester, id: string) => {
   }
 
   if (
-    requester.role !== "ADMIN" &&
+    requester.role !== Role.ADMIN &&
     application.applicantId !== requester.userId
   ) {
     throw new AppError(
@@ -186,10 +159,10 @@ const getAllApplications = async (query: IQuery) => {
   const where: Record<string, unknown> = {};
 
   if (query.status) {
-    if (!(VALID_STATUSES as readonly string[]).includes(query.status)) {
+    if (!Object.values(OwnerApplicationStatus).includes(query.status as OwnerApplicationStatus)) {
       throw new AppError(
         httpStatus.BAD_REQUEST,
-        `Invalid status filter. Allowed: ${VALID_STATUSES.join(", ")}`,
+        `Invalid status filter. Allowed: ${Object.values(OwnerApplicationStatus).join(", ")}`,
       );
     }
     where.status = query.status;
@@ -242,21 +215,21 @@ const reviewApplication = async (
     throw new AppError(httpStatus.NOT_FOUND, "Owner application not found");
   }
 
-  if (application.status !== "PENDING") {
+  if (application.status !== OwnerApplicationStatus.PENDING) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       `This application has already been reviewed (status: ${application.status})`,
     );
   }
 
-  if (payload.status === "REJECTED" && !payload.rejectionReason) {
+  if (payload.status === OwnerApplicationStatus.REJECTED && !payload.rejectionReason) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       "Rejection reason is required when rejecting an application",
     );
   }
 
-  const isApproved = payload.status === "APPROVED";
+  const isApproved = payload.status === OwnerApplicationStatus.APPROVED;
 
   await prisma.$transaction(async (tx) => {
     await tx.ownerApplication.update({
@@ -272,14 +245,14 @@ const reviewApplication = async (
     if (isApproved) {
       await tx.user.update({
         where: { id: application.applicantId },
-        data: { role: "OWNER" },
+        data: { role: Role.OWNER },
       });
     }
 
     await tx.notification.create({
       data: {
         userId: application.applicantId,
-        type: "OWNER_APPLICATION",
+        type: NotificationType.OWNER_APPLICATION,
         title: isApproved
           ? "Your owner application was approved"
           : "Your owner application was rejected",
@@ -296,7 +269,7 @@ const reviewApplication = async (
         action: isApproved
           ? "OWNER_APPLICATION_APPROVED"
           : "OWNER_APPLICATION_REJECTED",
-        targetType: "OwnerApplication",
+        targetType: AdminAuditType.OWNER_APPLICATION,
         targetId: id,
         details: {
           applicantId: application.applicantId,
@@ -307,11 +280,11 @@ const reviewApplication = async (
     });
   });
 
-  return getApplicationById({ userId: adminId, role: "ADMIN" }, id);
+  return getApplicationById({ userId: adminId, role: Role.ADMIN }, id);
 };
 
 /** Applicant nije PENDING application withdraw korte parbe. */
-const withdrawApplication = async (userId: string, id: string) => {
+const  withdrawApplication = async (userId: string, id: string) => {
   const application = await prisma.ownerApplication.findUnique({
     where: { id },
     select: { applicantId: true, status: true },
@@ -328,7 +301,7 @@ const withdrawApplication = async (userId: string, id: string) => {
     );
   }
 
-  if (application.status !== "PENDING") {
+  if (application.status !== OwnerApplicationStatus.PENDING) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       "Only a pending application can be withdrawn",
@@ -337,7 +310,7 @@ const withdrawApplication = async (userId: string, id: string) => {
 
   return prisma.ownerApplication.update({
     where: { id },
-    data: { status: "WITHDRAWN" },
+    data: { status: OwnerApplicationStatus.WITHDRAWN },
     include: applicationInclude,
   });
 };
@@ -359,7 +332,7 @@ const getOwnPendingApplication = async (userId: string, id: string) => {
     );
   }
 
-  if (application.status !== "PENDING") {
+  if (application.status !== OwnerApplicationStatus.PENDING) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       "Documents can only be changed on a pending application",
@@ -384,7 +357,10 @@ const addDocuments = async (
 
   await getOwnPendingApplication(userId, applicationId);
 
-  const uploadedFiles = await Promise.all(
+  // Ekta file upload fail hole baki successful upload gulo Cloudinary
+  // theke clean kore dite hobe, na hole orphan file theke jabe (DB row
+  // tokhono create hoy nai).
+  const uploadResults = await Promise.allSettled(
     files.map((file) =>
       uploadToCloudinary(
         file.buffer,
@@ -393,21 +369,82 @@ const addDocuments = async (
     ),
   );
 
-  const documents = await Promise.all(
-    uploadedFiles.map((file) =>
-      prisma.ownerApplicationDocument.create({
-        data: {
-          applicationId,
-          uploadedById: userId,
-          type,
-          fileUrl: file.url,
-          filePublicId: file.publicId,
-        },
-      }),
+  const uploadedFiles = uploadResults
+    .filter((result) => result.status === "fulfilled")
+    .map((result) => result.value);
+
+  const failedUpload = uploadResults.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+
+  if (failedUpload) {
+    await Promise.allSettled(
+      uploadedFiles.map((file) => deleteFromCloudinary(file.publicId)),
+    );
+    throw failedUpload.reason;
+  }
+
+  // DB te row create gulo ekta transaction-e: ekta fail korle sob
+  // rollback hobe, ar uploaded file gulo Cloudinary theke clean hobe.
+  try {
+    return await prisma.$transaction(async (tx) =>
+      Promise.all(
+        uploadedFiles.map((file) =>
+          tx.ownerApplicationDocument.create({
+            data: {
+              applicationId,
+              uploadedById: userId,
+              type,
+              fileUrl: file.url,
+              filePublicId: file.publicId,
+            },
+          }),
+        ),
+      ),
+    );
+  } catch (error) {
+    await Promise.allSettled(
+      uploadedFiles.map((file) => deleteFromCloudinary(file.publicId)),
+    );
+    throw error;
+  }
+};
+
+/**
+ * Apply er somoy document upload fail hole just-created application ta
+ * discard korar jonno. Cloudinary file + DB row (cascade) + admin
+ * notification sob clean kore dey, jate user abar fresh apply korte pare.
+ * Best-effort: application na thakle ba owner na hole silently return kore.
+ */
+const discardApplication = async (userId: string, applicationId: string) => {
+  const application = await prisma.ownerApplication.findUnique({
+    where: { id: applicationId },
+    select: {
+      applicantId: true,
+      documents: { select: { filePublicId: true } },
+    },
+  });
+
+  if (!application || application.applicantId !== userId) {
+    return;
+  }
+
+  await Promise.allSettled(
+    application.documents.map((document) =>
+      deleteFromCloudinary(document.filePublicId),
     ),
   );
 
-  return documents;
+  await prisma.$transaction(async (tx) => {
+    await tx.notification.deleteMany({
+      where: {
+        type:NotificationType.OWNER_APPLICATION,
+        data: { path: ["applicationId"], equals: applicationId },
+      },
+    });
+    // Document row gulo onDelete: Cascade diye delete hobe.
+    await tx.ownerApplication.delete({ where: { id: applicationId } });
+  });
 };
 
 const removeDocument = async (
@@ -433,7 +470,7 @@ const removeDocument = async (
     );
   }
 
-  if (document.application.status !== "PENDING") {
+  if (document.application.status !== OwnerApplicationStatus.PENDING) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       "Documents can only be changed on a pending application",
@@ -447,6 +484,7 @@ const removeDocument = async (
 
 export const OwnerApplicationService = {
   apply,
+  discardApplication,
   getMyApplications,
   getApplicationById,
   getAllApplications,

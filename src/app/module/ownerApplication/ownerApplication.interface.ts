@@ -1,4 +1,6 @@
-import type { OwnerDocumentType } from "../../../generated/prisma/enums";
+
+
+import type { OwnerApplicationStatus, OwnerDocumentType } from "../../../generated/prisma/enums";
 
 export type ApplyOwnerPayload = {
 	businessName?: string;
@@ -6,7 +8,7 @@ export type ApplyOwnerPayload = {
 };
 
 export type ReviewOwnerApplicationPayload = {
-	status: "APPROVED" | "REJECTED";
+	status: Extract<OwnerApplicationStatus, "APPROVED" | "REJECTED">;
 	rejectionReason?: string;
 };
 

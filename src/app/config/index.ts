@@ -14,8 +14,11 @@ export default {
 		Number.parseInt(process.env.AUTH_RATE_LIMIT_MAX ?? "", 10) || 20,
 	upload_max_file_size_mb:
 		Number.parseInt(process.env.UPLOAD_MAX_FILE_SIZE_MB ?? "", 10) || 5,
+	// Default 20: owner application ek request-e 4 type er document
+	// (per type 5 kore) upload hote pare. upload.array/single route
+	// gulo nijeder maxCount diye alada kore cap kore rakhe.
 	upload_max_files:
-		Number.parseInt(process.env.UPLOAD_MAX_FILES ?? "", 10) || 5,
+		Number.parseInt(process.env.UPLOAD_MAX_FILES ?? "", 10) || 20,
 	database_url: process.env.DATABASE_URL,
 	bak_url: process.env.BACKEND_URL,
 	frontend_url: process.env.FRONTEND_URL,

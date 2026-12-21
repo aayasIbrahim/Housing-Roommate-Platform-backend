@@ -36,6 +36,18 @@ enum OwnerDocumentType {
   OTHER
 }
 
+enum AdminAuditType {
+  USER                @map("User")
+  USER_PROFILE        @map("UserProfile")
+  OWNER_APPLICATION   @map("OwnerApplication")
+  PROPERTY            @map("Property")
+  BOOKING             @map("Booking")
+  PAYMENT             @map("Payment")
+  REFUND              @map("Refund")
+  REVIEW              @map("Review")
+  REPORT              @map("Report")
+}
+
 enum ListingStatus {
   DRAFT
   PENDING_REVIEW

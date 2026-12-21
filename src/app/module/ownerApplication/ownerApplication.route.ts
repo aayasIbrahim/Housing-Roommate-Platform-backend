@@ -6,7 +6,7 @@ import { validateRequest } from "../../middleware/validateReques";
 import { OwnerApplicationController } from "./ownerApplication.controller";
 import {
   addDocumentSchema,
-  applyOwnerApplicationSchema,
+  ownerDocumentTypes,
   reviewOwnerApplicationSchema,
 } from "./ownerApplication.validation";
 
@@ -14,9 +14,9 @@ const router = Router();
 
 // SEEKER apply kore (verified email lagbe)
 router.post(
-  "/",
+  "/apply",
   auth(Role.SEEKER),
-  validateRequest(applyOwnerApplicationSchema),
+  upload.fields(ownerDocumentTypes.map((name) => ({ name, maxCount: 5 }))),
   OwnerApplicationController.apply,
 );
 
@@ -67,5 +67,5 @@ router.delete(
   OwnerApplicationController.removeDocument,
 );
 
-export const OwnerApplicationRouter = router;
+
 export const OwnerApplicationRoutes = router;

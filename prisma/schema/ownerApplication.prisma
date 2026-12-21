@@ -4,7 +4,7 @@ model OwnerApplication {
   status          OwnerApplicationStatus     @default(PENDING)
   businessName    String?                    @db.VarChar(150)
   message         String?                    @db.Text
-  emailVerified   Boolean                    @default(false)
+  emailVerified   Boolean                    @default(true)
   verifiedAt      DateTime?
   rejectionReason String?                    @db.Text
   reviewedById    String?                    @db.Uuid

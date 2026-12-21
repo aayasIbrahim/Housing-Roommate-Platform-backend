@@ -2,7 +2,7 @@ model AdminAuditLog {
   id         String   @id @default(uuid()) @db.Uuid
   actorId    String?  @db.Uuid
   action     String   @db.VarChar(100)
-  targetType String   @db.VarChar(100)
+  targetType AdminAuditType
   targetId   String?  @db.VarChar(255)
   details    Json?
   ipAddress  String?  @db.VarChar(45)

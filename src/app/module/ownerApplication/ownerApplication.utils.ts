@@ -2,6 +2,8 @@ import httpStatus from "http-status";
 import config from "../../config";
 import { cloudinary } from "../../lib/cloudinary";
 import { AppError } from "../../utils/AppError";
+import { IQuery } from "../../interfaces";
+import { getPagination } from "../../utils/pagination";
 
 const isCloudinaryConfigured = (): boolean =>
   Boolean(
@@ -80,3 +82,34 @@ export const deleteFromCloudinary = async (
     console.error("Failed to delete file from Cloudinary:", error);
   }
 };
+export const applicationInclude = {
+  applicant: {
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      phone: true,
+      imageUrl: true,
+      role: true,
+      emailVerified: true,
+    },
+  },
+  reviewedBy: {
+    select: { id: true, email: true, firstName: true, lastName: true },
+  },
+  documents: {
+    orderBy: { createdAt: "asc" as const },
+  },
+};
+
+
+
+export const paginate = (query: IQuery) =>
+  getPagination({
+    query,
+    allowedSortFields: ["createdAt", "updatedAt"],
+    defaultSortBy: "createdAt",
+    defaultLimit: 10,
+    maxLimit: 100,
+  });
