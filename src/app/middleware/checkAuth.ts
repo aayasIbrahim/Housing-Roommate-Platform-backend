@@ -94,3 +94,42 @@ export const auth = (...requiredRoles: Role[]) => {
     next();
   });
 };
+
+// Public endpoint er jonno (jemon published property listing/dekhte):
+// login thakle req.user bosbe, na thakle ba token invalid holeo
+// anonymous hisebe next() hobe — error throw korbe na.
+export const optionalAuth = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+  const bearerToken = req.headers.authorization?.startsWith("Bearer ")
+    ? req.headers.authorization.slice(7).trim()
+    : undefined;
+
+  const token = bearerToken || req.cookies.accessToken;
+
+  if (!token) {
+    return next();
+  }
+
+  const verifiedToken = jwtUtils.verifyToken(token, config.jwt_access_secret);
+
+  if (!verifiedToken.success) {
+    return next();
+  }
+
+  const { email, userId } = verifiedToken.data as JwtPayload;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId, email },
+  });
+
+  if (user?.status !== "ACTIVE") {
+    return next();
+  }
+
+  req.user = {
+    email: user.email,
+    userId: user.id,
+    role: user.role,
+  };
+
+  next();
+});
