@@ -26,8 +26,8 @@ import type {
 } from "./property.interface";
 import { paginateProperties, propertyInclude } from "./property.utils";
 
-// Owner nije edit korte parbe sudhu ei status gulo te —
-// PENDING_REVIEW frozen, PUBLISHED age PAUSED korte hobe
+// The owner can edit only these statuses.
+// PENDING_REVIEW is frozen and PUBLISHED listings must be PAUSED first.
 const EDITABLE_STATUSES: ListingStatus[] = [
 	ListingStatus.DRAFT,
 	ListingStatus.REJECTED,
@@ -56,8 +56,8 @@ const parseNumberFilter = (value: unknown, field: string) => {
 	return parsed;
 };
 
-/** Public/own/admin — sob list er common filter. AND array diye build
- * kori karon searchTerm ar availableFrom dutoi OR condition use kore. */
+/** Common filters for public, owner, and admin property lists. The conditions
+ * use AND because searchTerm and availableFrom are independent OR-based filters. */
 const buildPropertyWhere = (query: IQuery, base: Prisma.PropertyWhereInput) => {
 	const conditions: Prisma.PropertyWhereInput[] = [base];
 
@@ -145,7 +145,7 @@ const buildPropertyWhere = (query: IQuery, base: Prisma.PropertyWhereInput) => {
 				"availableFrom must be a valid date",
 			);
 		}
-		// availableFrom null mane — jekono somoye available
+		// A null availableFrom means the property is available at any time.
 		conditions.push({
 			OR: [{ availableFrom: { lte: date } }, { availableFrom: null }],
 		});
@@ -188,7 +188,7 @@ const listProperties = async (
 	};
 };
 
-/** Owner er nijer property — na thakle 404, onno karor hole 403. */
+/** Returns the owner's property; missing properties return 404 and properties owned by someone else return 403. */
 const getOwnProperty = async (userId: string, id: string) => {
 	const property = await prisma.property.findUnique({
 		where: { id },
@@ -222,9 +222,8 @@ const getOwnEditableProperty = async (userId: string, id: string) => {
 	return property;
 };
 
-/** Chobi gulo Cloudinary te upload kore DB te row banay. Ekta upload
- * fail hole baki successful upload gulo Cloudinary theke clean kore
- * dey (orphan file jate na pore). */
+/** Uploads images to Cloudinary and creates database rows. If one upload fails,
+ * successfully uploaded files are removed to prevent orphaned Cloudinary assets. */
 const uploadPropertyImages = async (
 	propertyId: string,
 	files: Express.Multer.File[],
@@ -282,7 +281,7 @@ const uploadPropertyImages = async (
 	}
 };
 
-/** OWNER notun listing banabe — surute DRAFT hisebe. */
+/** Creates a new listing for an OWNER, initially in DRAFT status. */
 const createProperty = async (
 	userId: string,
 	payload: CreatePropertyPayload,
@@ -321,8 +320,8 @@ const createProperty = async (
 		try {
 			await uploadPropertyImages(property.id, files);
 		} catch (error) {
-			// Chobi upload fail hole just-created DRAFT ta discard koro,
-			// na hole adhoora listing pore thakbe.
+			// If image upload fails, discard the just-created DRAFT listing
+			// so an incomplete listing is not left behind.
 			await prisma.property.delete({ where: { id: property.id } });
 			throw error;
 		}
@@ -333,11 +332,11 @@ const createProperty = async (
 	return property;
 };
 
-/** Public listing — sudhu PUBLISHED gulo sobar jonno. */
+/** Returns public listings; only PUBLISHED listings are visible. */
 const getPublicProperties = async (query: IQuery) =>
 	listProperties(query, { status: ListingStatus.PUBLISHED });
 
-/** Owner er nijer sob listing (sob status). */
+/** Returns all listings owned by the owner, across every status. */
 const getMyProperties = async (userId: string, query: IQuery) => {
 	assertEnumFilter(query.status, Object.values(ListingStatus), "status");
 	return listProperties(query, {
@@ -346,7 +345,7 @@ const getMyProperties = async (userId: string, query: IQuery) => {
 	});
 };
 
-/** ADMIN er jonno sob listing — review queue (?status=PENDING_REVIEW) shoho. */
+/** Returns all listings for ADMIN, including the review queue (?status=PENDING_REVIEW). */
 const getAllProperties = async (query: IQuery) => {
 	assertEnumFilter(query.status, Object.values(ListingStatus), "status");
 	return listProperties(query, {
@@ -367,13 +366,13 @@ const getPropertyById = async (requester: Requester | null, id: string) => {
 	const isOwner = requester?.userId === property.ownerId;
 	const isAdmin = requester?.role === Role.ADMIN;
 
-	// Unpublished listing owner/admin chara karor dekha jabe na —
-	// 403 na diye 404, jate existence leak na hoy.
+	// Unpublished listings are hidden from everyone except the owner and admin.
+	// Return 404 instead of 403 to avoid leaking whether the listing exists.
 	if (property.status !== ListingStatus.PUBLISHED && !isOwner && !isAdmin) {
 		throw new AppError(httpStatus.NOT_FOUND, "Property not found");
 	}
 
-	// Public view count barbe — owner/admin er preview te na
+	// Increment the public view count only for public visitors, not owner/admin previews.
 	if (property.status === ListingStatus.PUBLISHED && !isOwner && !isAdmin) {
 		return prisma.property.update({
 			where: { id },
@@ -422,8 +421,8 @@ const updateProperty = async (
 	});
 };
 
-/** DRAFT/REJECTED theke admin review er jonno pathano. Kompokkhe
- * ekta chobi lagbe — chobi chara listing review te jabe na. */
+/** Moves a DRAFT/REJECTED listing to admin review. At least one image
+ * is required before the listing can enter the review queue. */
 const submitForReview = async (userId: string, id: string) => {
 	const property = await getOwnProperty(userId, id);
 
@@ -483,7 +482,7 @@ const submitForReview = async (userId: string, id: string) => {
 	return updated;
 };
 
-/** PUBLISHED theke PAUSED — samoyik bhabe listing lukano. */
+/** PAUSES a PUBLISHED listing to temporarily hide it. */
 const pauseProperty = async (userId: string, id: string) => {
 	const property = await getOwnProperty(userId, id);
 
@@ -501,7 +500,7 @@ const pauseProperty = async (userId: string, id: string) => {
 	});
 };
 
-/** PAUSED theke abar PUBLISHED — admin review charai (pause owner nije korechilo). */
+/** RESUMES a PAUSED listing as PUBLISHED without additional admin review. */
 const resumeProperty = async (userId: string, id: string) => {
 	const property = await getOwnProperty(userId, id);
 
@@ -519,7 +518,7 @@ const resumeProperty = async (userId: string, id: string) => {
 	});
 };
 
-/** Permanently off — RENTED chara jekono status theke archive kora jabe. */
+/** Permanently archives the listing; RENTED listings cannot be archived. */
 const archiveProperty = async (userId: string, id: string) => {
 	const property = await getOwnProperty(userId, id);
 
@@ -544,7 +543,7 @@ const archiveProperty = async (userId: string, id: string) => {
 	});
 };
 
-/** Hard delete — sudhu DRAFT (booking/favorite ekhono hote pareni). */
+/** Hard-deletes only DRAFT listings (which cannot yet have bookings or favorites). */
 const deleteProperty = async (userId: string, id: string) => {
 	const property = await getOwnProperty(userId, id);
 
@@ -564,11 +563,11 @@ const deleteProperty = async (userId: string, id: string) => {
 		images.map((image) => deleteFromCloudinary(image.publicId)),
 	);
 
-	// PropertyImage gulo onDelete: Cascade diye delete hobe.
+	// PropertyImage rows are removed through the cascade onDelete relation.
 	await prisma.property.delete({ where: { id } });
 };
 
-/** ADMIN review — approve hole PUBLISHED, reject hole REJECTED. */
+/** ADMIN review — approval sets PUBLISHED and rejection sets REJECTED. */
 const reviewProperty = async (
 	adminId: string,
 	id: string,
@@ -719,7 +718,7 @@ const removePropertyImage = async (
 	await prisma.$transaction(async (tx) => {
 		await tx.propertyImage.delete({ where: { id: imageId } });
 
-		// Primary chobi delete hole porer chobi take primary baniye dao
+		// If the primary image is deleted, promote the next image to primary.
 		if (image.isPrimary) {
 			const nextImage = await tx.propertyImage.findFirst({
 				where: { propertyId },

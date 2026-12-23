@@ -11,6 +11,7 @@ import { apiRateLimiter } from "./app/middleware/rateLimiter";
 
 import { sendResponse } from "./app/utils/sendResponse";
 import { AuthRoutes } from "./app/module/auth/auth.route";
+import { BookingRoutes } from "./app/module/booking/booking.route";
 import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerApplication.route";
 import { PropertyRoutes } from "./app/module/property/property.route";
 
@@ -69,6 +70,7 @@ app.get("/health", async (_req, res) => {
 app.use("/api/v1/auth", AuthRoutes);
 app.use("/api/v1/owner-applications", OwnerApplicationRoutes);
 app.use("/api/v1/properties", PropertyRoutes);
+app.use("/api/v1/bookings", BookingRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);

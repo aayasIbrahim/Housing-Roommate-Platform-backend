@@ -13,16 +13,16 @@ import {
 
 const router = Router();
 
-// OWNER er nijer listing — /:id er age dite hobe
+// OWNER's own listings — this must be defined before /:id routes
 router.get("/my", auth(Role.OWNER), PropertyController.getMyProperties);
 
-// ADMIN sob listing dekhbe (?status=PENDING_REVIEW&searchTerm=...&page=1)
+// ADMIN can view all listings (?status=PENDING_REVIEW&searchTerm=...&page=1)
 router.get("/admin/all", auth(Role.ADMIN), PropertyController.getAllProperties);
 
-// Public listing — sudhu PUBLISHED (?city=Dhaka&minRent=100&maxRent=500&propertyType=APARTMENT)
+// Public listings — only PUBLISHED properties (?city=Dhaka&minRent=100&maxRent=500&propertyType=APARTMENT)
 router.get("/", optionalAuth, PropertyController.getPublicProperties);
 
-// OWNER notun listing banabe — multipart e 'data' JSON string + 'images' files, ba plain JSON
+// OWNER creates a new listing — multipart 'data' JSON string plus 'images' files, or plain JSON
 router.post(
 	"/", 
 	auth(Role.OWNER),
@@ -30,10 +30,10 @@ router.post(
 	PropertyController.createProperty,
 );
 
-// Detail — PUBLISHED hole sobar, unpublished hole owner/admin er
+// Details are public for PUBLISHED listings and restricted to the owner/admin otherwise
 router.get("/:id", optionalAuth, PropertyController.getPropertyById);
 
-// Owner nije edit korbe (sudhu DRAFT/REJECTED/PAUSED)
+// The owner can edit only DRAFT, REJECTED, or PAUSED listings
 router.patch(
 	"/:id",
 	auth(Role.OWNER),
@@ -41,29 +41,29 @@ router.patch(
 	PropertyController.updateProperty,
 );
 
-// Sudhu DRAFT delete hobe, baki gulo archive
+// Only DRAFT listings are deleted; all others are archived
 router.delete("/:id", auth(Role.OWNER), PropertyController.deleteProperty);
 
-// DRAFT/REJECTED theke review queue te (kompokkhe 1 chobi lagbe)
+// Submit DRAFT/REJECTED listings to the review queue (at least one image is required)
 router.post(
 	"/:id/submit-for-review",
 	auth(Role.OWNER),
 	PropertyController.submitForReview,
 );
 
-// PUBLISHED theke samoyik lukano / abar live kora
+// Temporarily hide a PUBLISHED listing or make it live again
 router.post("/:id/pause", auth(Role.OWNER), PropertyController.pauseProperty);
 
 router.post("/:id/resume", auth(Role.OWNER), PropertyController.resumeProperty);
 
-// Permanently off (RENTED chara)
+// Permanently archive the listing (except for RENTED listings)
 router.post(
 	"/:id/archive",
 	auth(Role.OWNER),
 	PropertyController.archiveProperty,
 );
 
-// ADMIN approve/reject — approve hole listing PUBLISHED hoye jabe
+// ADMIN approves or rejects — approved listings become PUBLISHED
 router.patch(
 	"/:id/review",
 	auth(Role.ADMIN),
@@ -71,7 +71,7 @@ router.patch(
 	PropertyController.reviewProperty,
 );
 
-// Chobi upload/update/delete — multipart form field: images, altText (optional)
+// Upload, update, or delete images — multipart form fields: images, altText (optional)
 router.post(
 	"/:id/images",
 	auth(Role.OWNER),

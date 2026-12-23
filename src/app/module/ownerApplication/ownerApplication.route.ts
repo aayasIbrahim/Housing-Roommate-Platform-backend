@@ -12,7 +12,7 @@ import {
 
 const router = Router();
 
-// SEEKER apply kore (verified email lagbe)
+// SEEKER submits an application (a verified email is required)
 router.post(
   "/apply",
   auth(Role.SEEKER),
@@ -20,24 +20,24 @@ router.post(
   OwnerApplicationController.apply,
 );
 
-// Nije-r applications — /:id er age dite hobe
+// The applicant's applications — this must be defined before /:id routes
 router.get(
   "/my",
   auth(Role.SEEKER, Role.OWNER),
   OwnerApplicationController.getMyApplications,
 );
 
-// ADMIN sob application dekhbe (?status=PENDING&searchTerm=...&page=1)
+// ADMIN can view all applications (?status=PENDING&searchTerm=...&page=1)
 router.get(
   "/",
   auth(Role.ADMIN),
   OwnerApplicationController.getAllApplications,
 );
 
-// Detail — ADMIN ba applicant nije
+// Details are available to ADMIN or the applicant
 router.get("/:id", auth(), OwnerApplicationController.getApplicationById);
 
-// ADMIN approve/reject — approve hole applicant role OWNER hoye jabe
+// ADMIN approves or rejects — approval changes the applicant's role to OWNER
 router.patch(
   "/:id/review",
   auth(Role.ADMIN),
@@ -45,14 +45,14 @@ router.patch(
   OwnerApplicationController.reviewApplication,
 );
 
-// Applicant nije withdraw korbe (sudhu PENDING)
+// The applicant withdraws the application (only PENDING applications)
 router.delete(
   "/:id",
   auth(Role.SEEKER, Role.OWNER),
   OwnerApplicationController.withdrawApplication,
 );
 
-// Documents upload — multipart form field: files (pdf/doc/docx/jpg/png/webp), type (optional)
+// Upload documents — multipart form fields: files (pdf/doc/docx/jpg/png/webp), type (optional)
 router.post(
   "/:id/documents",
   auth(Role.SEEKER, Role.OWNER),

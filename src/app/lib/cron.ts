@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { BookingService } from "../module/booking/booking.service";
 import { prisma } from "./prisma";
 
 export const deleteUnverifiedOwnerApplications = async () => {
@@ -30,4 +31,22 @@ export const deleteUnverifiedOwnerApplications = async () => {
 	});
 
 	console.log("Unverified owner application cleanup cron scheduled.");
+};
+
+/** Marks PENDING bookings as EXPIRED after their move-in date passes
+ * and sends notifications to the seeker and owner. Runs every hour. */
+export const expirePendingBookings = async () => {
+	cron.schedule("0 * * * *", async () => {
+		try {
+			const expiredCount = await BookingService.expirePendingBookings();
+
+			if (expiredCount > 0) {
+				console.log(`Cron: Expired ${expiredCount} pending booking(s).`);
+			}
+		} catch (error) {
+			console.log("Cron: Failed to expire pending bookings.", error);
+		}
+	});
+
+	console.log("Pending booking expiry cron scheduled.");
 };

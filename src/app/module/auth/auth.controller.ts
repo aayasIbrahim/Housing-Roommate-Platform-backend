@@ -94,7 +94,7 @@ const refreshToken = catchAsync(async (req: Request, res: Response) => {
 const forgotPassword = catchAsync(async (req: Request, res: Response) => {
 	await AuthService.forgotPassword(req.body);
 
-	// Enumeration atkate sob khetrei eki generic message
+	// Always use the same generic message to prevent account enumeration
 	sendResponse(res, {
 		success: true,
 		statusCode: httpStatus.OK,

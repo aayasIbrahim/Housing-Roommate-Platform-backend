@@ -3,14 +3,13 @@ import httpStatus from "http-status";
 import { AppError } from "./AppError";
 
 /**
- * File upload shoho (multipart) request e body-r field gulo string hoye
- * jay, tai asol payload JSON string hisebe 'data' field e pathate hoy —
- * eta seta parse kore object return kore. Plain JSON request hole
- * req.body-i return kore, jate controller duita bhabey pathano
- * request ekvabe handle korte pare.
+ * In multipart requests, body fields are usually strings, so the actual
+ * payload must be sent as a JSON string in the 'data' field. This helper
+ * parses that value into an object. For plain JSON requests, it returns
+ * req.body so controllers can handle both formats consistently.
  *
- * label error message e bosbe, jemon "Property data must be ..." ba
- * "Application data must be ...".
+ * The label is used in error messages, for example
+ * "Property data must be ..." or "Application data must be ...".
  */
 export const parseMultipartPayload = (
 	req: Request,

@@ -48,8 +48,8 @@ export const auth = (...requiredRoles: Role[]) => {
 
     const { email, userId } = verifiedToken.data as JwtPayload;
 
-    // Role DB theke neya hoy — token er purono role claim stale hote pare
-    // (jemon owner application approve hole role OWNER hoye jay).
+    // The role is loaded from the database because a role in an existing
+    // token may be stale (for example, after an owner application is approved).
     const user = await prisma.user.findUnique({
       where: {
         id: userId,
@@ -95,9 +95,9 @@ export const auth = (...requiredRoles: Role[]) => {
   });
 };
 
-// Public endpoint er jonno (jemon published property listing/dekhte):
-// login thakle req.user bosbe, na thakle ba token invalid holeo
-// anonymous hisebe next() hobe — error throw korbe na.
+// Use this for public endpoints (for example, viewing published properties):
+// req.user is set when logged in, but missing or invalid tokens are handled
+// anonymously by calling next() without throwing an error.
 export const optionalAuth = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
   const bearerToken = req.headers.authorization?.startsWith("Bearer ")
     ? req.headers.authorization.slice(7).trim()

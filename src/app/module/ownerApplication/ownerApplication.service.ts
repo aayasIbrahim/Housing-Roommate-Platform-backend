@@ -24,7 +24,7 @@ import {
 } from "./ownerApplication.utils";
 
 
-/** SEEKER account theke owner hobar jonno apply. */
+/** Allows a SEEKER account to apply to become an OWNER. */
 const apply = async (userId: string, payload: ApplyOwnerPayload) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -57,8 +57,8 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
     );
   }
 
-  // Ek somoye ekta PENDING application-i thakte parbe (DB te partial
-  // unique nai, tai service e check)
+  // Only one PENDING application should exist at a time. The database has no
+  // partial unique constraint, so the service performs this check.
   const existingApplication = await prisma.ownerApplication.findFirst({
     where: { applicantId: userId, status: { in: [OwnerApplicationStatus.PENDING, OwnerApplicationStatus.APPROVED] } },
     select: { id: true, status: true },
@@ -89,7 +89,7 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
     include: applicationInclude,
   });
 
-  // Admin der notify koro
+  // Notify administrators
   const admins = await prisma.user.findMany({
     where: { role: Role.ADMIN },
     select: { id: true },
@@ -199,7 +199,7 @@ const getAllApplications = async (query: IQuery) => {
   };
 };
 
-/** Admin review — approve hole applicant er role OWNER hoye jabe. */
+/** Admin review — approval changes the applicant's role to OWNER. */
 const reviewApplication = async (
   adminId: string,
   id: string,
@@ -283,7 +283,7 @@ const reviewApplication = async (
   return getApplicationById({ userId: adminId, role: Role.ADMIN }, id);
 };
 
-/** Applicant nije PENDING application withdraw korte parbe. */
+/** The applicant can withdraw their own PENDING application. */
 const  withdrawApplication = async (userId: string, id: string) => {
   const application = await prisma.ownerApplication.findUnique({
     where: { id },
@@ -357,9 +357,9 @@ const addDocuments = async (
 
   await getOwnPendingApplication(userId, applicationId);
 
-  // Ekta file upload fail hole baki successful upload gulo Cloudinary
-  // theke clean kore dite hobe, na hole orphan file theke jabe (DB row
-  // tokhono create hoy nai).
+  // If one file upload fails, clean up all successfully uploaded files;
+  // otherwise, orphaned files would remain in Cloudinary because database
+  // rows have not been created yet.
   const uploadResults = await Promise.allSettled(
     files.map((file) =>
       uploadToCloudinary(
@@ -384,8 +384,8 @@ const addDocuments = async (
     throw failedUpload.reason;
   }
 
-  // DB te row create gulo ekta transaction-e: ekta fail korle sob
-  // rollback hobe, ar uploaded file gulo Cloudinary theke clean hobe.
+  // Create database rows inside one transaction: if one fails, all rows
+  // roll back and the uploaded Cloudinary files are cleaned up.
   try {
     return await prisma.$transaction(async (tx) =>
       Promise.all(
@@ -411,10 +411,10 @@ const addDocuments = async (
 };
 
 /**
- * Apply er somoy document upload fail hole just-created application ta
- * discard korar jonno. Cloudinary file + DB row (cascade) + admin
- * notification sob clean kore dey, jate user abar fresh apply korte pare.
- * Best-effort: application na thakle ba owner na hole silently return kore.
+ * Discards a just-created application when document upload fails during apply.
+ * It cleans up Cloudinary files, database rows (via cascade), and admin
+ * notifications so the user can submit a fresh application.
+ * This best-effort operation silently returns if the application or owner is missing.
  */
 const discardApplication = async (userId: string, applicationId: string) => {
   const application = await prisma.ownerApplication.findUnique({
@@ -442,7 +442,7 @@ const discardApplication = async (userId: string, applicationId: string) => {
         data: { path: ["applicationId"], equals: applicationId },
       },
     });
-    // Document row gulo onDelete: Cascade diye delete hobe.
+    // Document rows are deleted through the cascade onDelete relation.
     await tx.ownerApplication.delete({ where: { id: applicationId } });
   });
 };
