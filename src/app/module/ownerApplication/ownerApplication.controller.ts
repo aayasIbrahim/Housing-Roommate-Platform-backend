@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import httpStatus from "http-status";
 import { AppError } from "../../utils/AppError";
 import { catchAsync } from "../../utils/catchAsync";
+import { getUserOrThrow } from "../../utils/getUserOrThrow";
+import { parseMultipartPayload } from "../../utils/parseMultipartPayload";
 import { sendResponse } from "../../utils/sendResponse";
 import { OwnerApplicationService } from "./ownerApplication.service";
 import {
@@ -9,40 +11,12 @@ import {
 	ownerDocumentTypes,
 } from "./ownerApplication.validation";
 
-const getUserOrThrow = (req: Request) => {
-	if (!req.user?.userId) {
-		throw new AppError(
-			httpStatus.UNAUTHORIZED,
-			"You are not logged in. Please log in to access this resource.",
-		);
-	}
-	return req.user;
-};
-
 const apply = catchAsync(async (req: Request, res: Response) => {
 	const user = getUserOrThrow(req);
 	const files = (req.files ?? {}) as {
 		[fieldname: string]: Express.Multer.File[];
 	};
-	let payload: unknown = req.body;
-
-	if (req.is("multipart/form-data")) {
-		if (typeof req.body.data !== "string") {
-			throw new AppError(
-				httpStatus.BAD_REQUEST,
-				"Application data must be provided as a JSON string in the 'data' field.",
-			);
-		}
-
-		try {
-			payload = JSON.parse(req.body.data);
-		} catch {
-			throw new AppError(
-				httpStatus.BAD_REQUEST,
-				"Application data must be a valid JSON string in the 'data' field.",
-			);
-		}
-	}
+	const payload = parseMultipartPayload(req, "Application");
 
 	const validationResult = applyOwnerApplicationSchema.safeParse(payload);
 	if (!validationResult.success) {

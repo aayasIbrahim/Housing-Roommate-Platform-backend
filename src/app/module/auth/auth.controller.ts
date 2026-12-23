@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import httpStatus from "http-status";
 import { AppError } from "../../utils/AppError";
 import { catchAsync } from "../../utils/catchAsync";
+import { getUserOrThrow } from "../../utils/getUserOrThrow";
 import { sendResponse } from "../../utils/sendResponse";
 import { AuthService } from "./auth.service";
 import { clearAuthCookies, setAuthCookies } from "./auth.utils";
@@ -114,14 +115,9 @@ const resetPassword = catchAsync(async (req: Request, res: Response) => {
 });
 
 const changePassword = catchAsync(async (req: Request, res: Response) => {
-	if (!req.user?.userId) {
-		throw new AppError(
-			httpStatus.UNAUTHORIZED,
-			"You are not logged in. Please log in to access this resource.",
-		);
-	}
+	const { userId } = getUserOrThrow(req);
 
-	await AuthService.changePassword(req.user.userId, req.body);
+	await AuthService.changePassword(userId, req.body);
 
 	sendResponse(res, {
 		success: true,
@@ -143,14 +139,9 @@ const logout = catchAsync(async (_req: Request, res: Response) => {
 });
 
 const getMe = catchAsync(async (req: Request, res: Response) => {
-	if (!req.user?.userId) {
-		throw new AppError(
-			httpStatus.UNAUTHORIZED,
-			"You are not logged in. Please log in to access this resource.",
-		);
-	}
+	const { userId } = getUserOrThrow(req);
 
-	const user = await AuthService.getMe(req.user.userId);
+	const user = await AuthService.getMe(userId);
 
 	sendResponse(res, {
 		success: true,
