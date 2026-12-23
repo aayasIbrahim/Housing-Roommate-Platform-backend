@@ -256,7 +256,7 @@ const googleLogin = async (
     );
   }
 
-  // Google diye shudhu SEEKER account khule — OWNER/ADMIN google diye hobe na
+  // Google sign-in creates SEEKER accounts only; users cannot become OWNER/ADMIN through Google.
   const user = existingUser
     ? await prisma.user.update({
         where: { id: existingUser.id },
@@ -300,7 +300,7 @@ const refreshToken = async (refreshToken: string): Promise<AuthResult> => {
     email: string;
   };
 
-  // Role DB theke — purono token er role claim stale hote pare
+  // The role is loaded from the database because a stale role claim may remain in an existing token.
   const user = await prisma.user.findUnique({
     where: { id: userId, email },
     select: userSafeSelect,
@@ -339,8 +339,8 @@ const forgotPassword = async (
     },
   });
 
-  // Enumeration atkate — user na thakleo controller generic success dibe.
-  // OTP sudhu verified credential user der jonnoi pathano hoy.
+  // Prevent account enumeration; the controller always returns a generic success response.
+  // Send the OTP only to verified users with credential-based accounts.
   if (
     !user ||
     !user.emailVerified ||

@@ -18,9 +18,9 @@ export type UploadedFile = {
 };
 
 /**
- * Buffer Cloudinary te upload kore. Cloudinary env na thakle dev te
- * placeholder URL return kore (OTP email er moto fallback), production
- * e 503 error dey.
+ * Uploads a buffer to Cloudinary. If Cloudinary environment variables are missing,
+ * development mode returns a placeholder URL (similar to the OTP email fallback),
+ * while production mode returns a 503 error.
  */
 export const uploadToCloudinary = async (
   buffer: Buffer,
@@ -78,7 +78,7 @@ export const deleteFromCloudinary = async (
   try {
     await cloudinary.uploader.destroy(publicId, { resource_type: "auto" });
   } catch (error) {
-    // DB row delete atkano jabe na — Cloudinary fail holeo row jabe
+    // Do not block database row deletion; continue even if Cloudinary deletion fails.
     console.error("Failed to delete file from Cloudinary:", error);
   }
 };

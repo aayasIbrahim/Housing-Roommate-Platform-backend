@@ -47,7 +47,7 @@ export const createPropertySchema = z.object({
 	latitude: z.number().min(-90).max(90).optional(),
 	longitude: z.number().min(-180).max(180).optional(),
 	bedrooms: z.number().int().min(0).max(50).default(1),
-	// Decimal(3,1) — 1 decimal porjonto
+	// Decimal(3,1): supports one decimal place
 	bathrooms: z.number().min(0).max(99.9).default(1),
 	maxOccupants: z.number().int().min(1).max(100).default(1),
 	rentAmount: z
@@ -68,7 +68,7 @@ export const createPropertySchema = z.object({
 	amenities: z.array(z.string().trim().min(1).max(50)).max(50).default([]),
 });
 
-// Sob field optional, kintu khali body allow na
+// Every field is optional, but an empty body is not allowed
 export const updatePropertySchema = createPropertySchema
 	.partial()
 	.refine((data) => Object.keys(data).length > 0, {

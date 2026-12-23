@@ -108,8 +108,8 @@ const sendTemplateEmail = async (
       html,
     });
   } catch (error) {
-    // Dev te SMTP na thakle OTP console e dekha jabe, nahole email
-    // fail hole register/verify atkano hobe na bole 502 deya hoy.
+    // In development, print the OTP to the console when SMTP is unavailable.
+    // Email failures are not allowed to block registration or verification.
     if (config.node_env !== "production") {
       console.log(fallbackLog);
       return;
@@ -263,7 +263,7 @@ export const assertOtpMatches = async (
   }
 
   if (storedOtp !== otp) {
-    await registerOtpFailure(scope, email); // limit hoile ekhanei 429 dibe
+    await registerOtpFailure(scope, email); // This returns 429 when the failure limit is reached.
     throw new AppError(httpStatus.UNAUTHORIZED, "Invalid OTP");
   }
 };

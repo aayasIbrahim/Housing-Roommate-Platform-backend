@@ -16,8 +16,8 @@ import {
 
 const router = Router();
 
-// Registration sudhu SEEKER er jonno — OWNER hote chaile verified
-// account diye pore /owner-applications e apply korte hobe.
+// Registration is available only to SEEKER accounts. Users who want to become
+// an OWNER must apply through /owner-applications with a verified account.
 router.post(
 	"/register",
 	authRateLimiter,

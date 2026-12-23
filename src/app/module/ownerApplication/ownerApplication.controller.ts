@@ -51,9 +51,9 @@ const apply = catchAsync(async (req: Request, res: Response) => {
 				}),
 			);
 		} catch (error) {
-			// Upload fail hole just-created application ta discard koro,
-			// na hole PENDING application pore thakbe ar user retry
-			// korle "already have a pending application" error asbe.
+			// Discard the just-created application if document upload fails;
+			// otherwise, a PENDING application remains and retrying would
+			// return an "already have a pending application" error.
 			await OwnerApplicationService.discardApplication(
 				user.userId,
 				application.id,

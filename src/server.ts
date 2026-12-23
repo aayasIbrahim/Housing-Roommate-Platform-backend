@@ -1,7 +1,10 @@
 import type { Server } from "http";
 import app from "./app";
 import config from "./app/config";
-import { deleteUnverifiedOwnerApplications } from "./app/lib/cron";
+import {
+  deleteUnverifiedOwnerApplications,
+  expirePendingBookings,
+} from "./app/lib/cron";
 import { prisma } from "./app/lib/prisma";
 import { redisClient } from "./app/lib/redis";
 
@@ -68,6 +71,7 @@ const bootstrap = async (): Promise<void> => {
   await connectRedis();
 
   await deleteUnverifiedOwnerApplications();
+  await expirePendingBookings();
 
   const port = Number(config.port) || 5000;
 

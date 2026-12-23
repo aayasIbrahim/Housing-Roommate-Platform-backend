@@ -4,8 +4,8 @@ import type { RequestUser } from "../middleware/checkAuth";
 import { AppError } from "./AppError";
 
 /**
- * auth() middleware er por req.user thaka must — na thakle 401 throw kore.
- * Prottek module er controller theke import kore use koro:
+ * Requires req.user to be set by the auth() middleware; throws 401 when missing.
+ * Import and use this helper from every module controller:
  *   const user = getUserOrThrow(req); // user.userId, user.role, user.email
  */
 export const getUserOrThrow = (req: Request): RequestUser => {

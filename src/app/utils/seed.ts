@@ -4,12 +4,12 @@
  * Creates: 1 admin, 1 owner, 1 seeker (+profile), 2 properties (1 published,
  * 1 draft), 1 favorite, 1 conversation + message, 1 notification.
  *
- * Sob role er email/password/name/phone .env thekei asbe (src/app/config
- * dekho) — seed.ts e kichu hardcoded nai:
+ * All role emails, passwords, names, and phone numbers come from .env
+ * (see src/app/config); seed.ts contains no hardcoded values:
  *   TESTER_ADMIN_*    -> ADMIN role user
  *   TESTER_OWNER_*    -> OWNER role user
  *   TESTER_SEEKER_*   -> SEEKER role user
- * Konota missing thakle seed clear error diye theme jabe.
+ * If any required value is missing, the seed process exits with a clear error.
  *
  * Run:  npm run seed        (or: npx prisma db seed)
  */
@@ -19,7 +19,7 @@ import { prisma } from "../lib/prisma";
 
 const SALT_ROUNDS = Number(config.bcrypt_salt_rounds) || 10;
 
-// Sob seed credential .env theke (config er maddhome)
+// All seed credentials come from .env through the config module.
 const ADMIN_FIRST_NAME = config.tester_admin_first_name;
 const ADMIN_LAST_NAME = config.tester_admin_last_name;
 const ADMIN_EMAIL = config.tester_admin_email;
@@ -59,8 +59,8 @@ const assertSeedEnv = (): void => {
 
   if (missing.length > 0) {
     throw new Error(
-      `Seed er jonno .env te eigulo lagbe, missing: ${missing.join(", ")}. ` +
-        ".env.example dekhe bosao.",
+      `The following .env values are required for seeding: ${missing.join(", ")}. ` +
+        "Add them using .env.example as a reference.",
     );
   }
 };
@@ -284,7 +284,7 @@ const main = async (): Promise<void> => {
     `  Property: ${publishedProperty.title} [${publishedProperty.status}]`,
   );
   console.log(
-    "  Passwords .env theke neya hoise (TESTER_ADMIN_PASSWORD / TESTER_OWNER_PASSWORD / TESTER_SEEKER_PASSWORD)",
+    "  Passwords come from .env (TESTER_ADMIN_PASSWORD / TESTER_OWNER_PASSWORD / TESTER_SEEKER_PASSWORD)",
   );
 };
 

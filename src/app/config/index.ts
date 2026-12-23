@@ -14,9 +14,9 @@ export default {
 		Number.parseInt(process.env.AUTH_RATE_LIMIT_MAX ?? "", 10) || 20,
 	upload_max_file_size_mb:
 		Number.parseInt(process.env.UPLOAD_MAX_FILE_SIZE_MB ?? "", 10) || 5,
-	// Default 20: owner application ek request-e 4 type er document
-	// (per type 5 kore) upload hote pare. upload.array/single route
-	// gulo nijeder maxCount diye alada kore cap kore rakhe.
+	// Default is 20: one owner application can upload four document types,
+	// with up to five files per type. Individual upload.array/upload.single
+	// routes apply their own maxCount limits.
 	upload_max_files:
 		Number.parseInt(process.env.UPLOAD_MAX_FILES ?? "", 10) || 20,
 	database_url: process.env.DATABASE_URL,
