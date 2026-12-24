@@ -17,7 +17,10 @@ import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerAppli
 import { PaymentController } from "./app/module/payment/payment.controller";
 import { PaymentRoutes } from "./app/module/payment/payment.route";
 import { PropertyRoutes } from "./app/module/property/property.route";
+import { ReportRoutes } from "./app/module/report/report.route";
 import { ReviewRoutes } from "./app/module/review/review.route";
+import { UserProfileRoutes } from "./app/module/userProfile/userProfile.route";
+import { UserRoutes } from "./app/module/user/user.route";
 
 const app: Application = express();
 
@@ -81,6 +84,9 @@ app.use("/api/v1/bookings", BookingRoutes);
 app.use("/api/v1/reviews", ReviewRoutes);
 app.use("/api/v1/payments", PaymentRoutes);
 app.use("/api/v1/notifications", NotificationRoutes);
+app.use("/api/v1/profiles", UserProfileRoutes);
+app.use("/api/v1/users", UserRoutes);
+app.use("/api/v1/reports", ReportRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);
