@@ -15,6 +15,13 @@ import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
+import {
+	assertEnumFilter,
+	assertUuidFilter,
+	isUuid,
+	parseAmountFilter,
+	parseDateFilter,
+} from "../../utils/queryFilters";
 import type {
 	CreatePaymentPayload,
 	CreateRefundPayload,
@@ -30,51 +37,6 @@ import {
 	purposeLabel,
 	toCents,
 } from "./payment.utils";
-
-const UUID_REGEX =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const isUuid = (value: string) => UUID_REGEX.test(value);
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
-
-const assertUuidFilter = (value: unknown, field: string) => {
-	if (value !== undefined && !UUID_REGEX.test(String(value))) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const parseDateFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	const date = new Date(String(value));
-	if (Number.isNaN(date.getTime())) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid date`);
-	}
-	return date;
-};
-
-const parseAmountFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	const parsed = Number(value);
-	if (!Number.isFinite(parsed) || parsed < 0) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`${field} must be a non-negative number`,
-		);
-	}
-	return parsed;
-};
 
 const paymentCoreSelect = {
 	id: true,

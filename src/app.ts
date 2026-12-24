@@ -10,8 +10,11 @@ import { notFound } from "./app/middleware/notFound";
 import { apiRateLimiter } from "./app/middleware/rateLimiter";
 
 import { sendResponse } from "./app/utils/sendResponse";
+import { AdminRoutes } from "./app/module/admin/admin.route";
 import { AuthRoutes } from "./app/module/auth/auth.route";
 import { BookingRoutes } from "./app/module/booking/booking.route";
+import { ConversationRoutes } from "./app/module/conversation/conversation.route";
+import { FavoriteRoutes } from "./app/module/favorite/favorite.route";
 import { NotificationRoutes } from "./app/module/notification/notification.route";
 import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerApplication.route";
 import { PaymentController } from "./app/module/payment/payment.controller";
@@ -87,6 +90,9 @@ app.use("/api/v1/notifications", NotificationRoutes);
 app.use("/api/v1/profiles", UserProfileRoutes);
 app.use("/api/v1/users", UserRoutes);
 app.use("/api/v1/reports", ReportRoutes);
+app.use("/api/v1/favorites", FavoriteRoutes);
+app.use("/api/v1/conversations", ConversationRoutes);
+app.use("/api/v1/admin", AdminRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);

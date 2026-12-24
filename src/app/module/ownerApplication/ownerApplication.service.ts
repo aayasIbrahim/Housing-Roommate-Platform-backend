@@ -9,6 +9,7 @@ import {
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta, } from "../../utils/pagination";
+import { assertEnumFilter } from "../../utils/queryFilters";
 import type { IQuery } from "../../interfaces";
 import type {
   ApplyOwnerPayload,
@@ -158,13 +159,9 @@ const getAllApplications = async (query: IQuery) => {
 
   const where: Record<string, unknown> = {};
 
+  assertEnumFilter(query.status, Object.values(OwnerApplicationStatus), "status");
+
   if (query.status) {
-    if (!Object.values(OwnerApplicationStatus).includes(query.status as OwnerApplicationStatus)) {
-      throw new AppError(
-        httpStatus.BAD_REQUEST,
-        `Invalid status filter. Allowed: ${Object.values(OwnerApplicationStatus).join(", ")}`,
-      );
-    }
     where.status = query.status;
   }
 

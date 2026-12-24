@@ -5,42 +5,16 @@ import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
+import {
+	assertEnumFilter,
+	assertUuidFilter,
+	parseDateFilter,
+} from "../../utils/queryFilters";
 import type { Requester } from "./notification.interface";
 import {
 	notificationInclude,
 	paginateNotifications,
 } from "./notification.utils";
-
-const UUID_REGEX =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
-
-const assertUuidFilter = (value: unknown, field: string) => {
-	if (value !== undefined && !UUID_REGEX.test(String(value))) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const parseDateFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	const date = new Date(String(value));
-	if (Number.isNaN(date.getTime())) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid date`);
-	}
-	return date;
-};
 
 const getNotificationOrThrow = async (id: string) => {
 	const notification = await prisma.notification.findUnique({

@@ -9,40 +9,13 @@ import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
+import {
+	assertEnumFilter,
+	assertUuid,
+	parseBooleanFilter,
+} from "../../utils/queryFilters";
 import type { UpsertProfilePayload } from "./userProfile.interface";
 import { paginateProfiles, profileInclude } from "./userProfile.utils";
-
-const UUID_REGEX =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const assertUuid = (value: string, field: string) => {
-	if (!UUID_REGEX.test(value)) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
-
-const parseBooleanFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	if (value === "true") return true;
-	if (value === "false") return false;
-	throw new AppError(
-		httpStatus.BAD_REQUEST,
-		`Invalid ${field} filter. Allowed: true, false`,
-	);
-};
 
 const getProfileByUserId = async (userId: string) =>
 	prisma.userProfile.findUnique({
