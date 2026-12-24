@@ -10,6 +10,7 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta, } from "../../utils/pagination";
 import { assertEnumFilter } from "../../utils/queryFilters";
+import { sendOwnerWelcomeEmail } from "../auth/auth.utils";
 import type { IQuery } from "../../interfaces";
 import type {
   ApplyOwnerPayload,
@@ -205,7 +206,12 @@ const reviewApplication = async (
 ) => {
   const application = await prisma.ownerApplication.findUnique({
     where: { id },
-    select: { id: true, status: true, applicantId: true },
+    select: {
+      id: true,
+      status: true,
+      applicantId: true,
+      applicant: { select: { email: true, firstName: true } },
+    },
   });
 
   if (!application) {
@@ -276,6 +282,19 @@ const reviewApplication = async (
       },
     });
   });
+
+  if (isApproved && application.applicant) {
+    // Welcome email is best-effort: the approval is already committed, so
+    // a mail failure must not fail the request — just log it.
+    try {
+      await sendOwnerWelcomeEmail({
+        firstName: application.applicant.firstName,
+        email: application.applicant.email,
+      });
+    } catch (error) {
+      console.error("Failed to send owner welcome email:", error);
+    }
+  }
 
   return getApplicationById({ userId: adminId, role: Role.ADMIN }, id);
 };
