@@ -12,7 +12,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "format:check": "npx @biomejs/biome format ./src",
     "format:fix": "npx @biomejs/biome format --write ./src",
-    "stripe:webhook": "stripe listen --forward-to localhost:5000/api/v1/payments/webhook",
+    "stripe:webhook": "stripe listen --forward-to localhost:5000/api/v1/payments/webhook --events checkout.session.completed,checkout.session.expired,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,charge.refunded,refund.created,refund.updated,charge.refund.updated",
     "lint:check": "npx @biomejs/biome lint ./src",
     "lint:fix": "npx @biomejs/biome lint --write ./src"
   },

@@ -13,6 +13,8 @@ import { sendResponse } from "./app/utils/sendResponse";
 import { AuthRoutes } from "./app/module/auth/auth.route";
 import { BookingRoutes } from "./app/module/booking/booking.route";
 import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerApplication.route";
+import { PaymentController } from "./app/module/payment/payment.controller";
+import { PaymentRoutes } from "./app/module/payment/payment.route";
 import { PropertyRoutes } from "./app/module/property/property.route";
 import { ReviewRoutes } from "./app/module/review/review.route";
 
@@ -28,10 +30,13 @@ app.use(cookieParser());
 app.use(apiRateLimiter);
 app.use(csrfProtection);
 
-// NOTE (payments): register the Stripe webhook route with
-// express.raw({ type: "application/json" }) BEFORE express.json() below,
-// e.g. app.post("/api/v1/payments/webhook", express.raw(...), handler).
-// Stripe signature verification needs the raw body bytes.
+// Stripe webhook: signature verification needs the raw body bytes, so
+// this route is registered with express.raw() BEFORE express.json().
+app.post(
+  "/api/v1/payments/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  PaymentController.handleStripeWebhook,
+);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -73,6 +78,7 @@ app.use("/api/v1/owner-applications", OwnerApplicationRoutes);
 app.use("/api/v1/properties", PropertyRoutes);
 app.use("/api/v1/bookings", BookingRoutes);
 app.use("/api/v1/reviews", ReviewRoutes);
+app.use("/api/v1/payments", PaymentRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);
