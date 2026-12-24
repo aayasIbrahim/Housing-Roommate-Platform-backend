@@ -12,6 +12,7 @@ import { apiRateLimiter } from "./app/middleware/rateLimiter";
 import { sendResponse } from "./app/utils/sendResponse";
 import { AuthRoutes } from "./app/module/auth/auth.route";
 import { BookingRoutes } from "./app/module/booking/booking.route";
+import { NotificationRoutes } from "./app/module/notification/notification.route";
 import { OwnerApplicationRoutes } from "./app/module/ownerApplication/ownerApplication.route";
 import { PaymentController } from "./app/module/payment/payment.controller";
 import { PaymentRoutes } from "./app/module/payment/payment.route";
@@ -79,6 +80,7 @@ app.use("/api/v1/properties", PropertyRoutes);
 app.use("/api/v1/bookings", BookingRoutes);
 app.use("/api/v1/reviews", ReviewRoutes);
 app.use("/api/v1/payments", PaymentRoutes);
+app.use("/api/v1/notifications", NotificationRoutes);
 
 app.use(notFound);
 app.use(globalErrorHandler);
