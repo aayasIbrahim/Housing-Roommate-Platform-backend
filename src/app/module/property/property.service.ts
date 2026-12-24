@@ -14,6 +14,11 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
 import {
+	assertEnumFilter,
+	parseDateFilter,
+	parseNumberFilter,
+} from "../../utils/queryFilters";
+import {
 	deleteFromCloudinary,
 	uploadToCloudinary,
 } from "../ownerApplication/ownerApplication.utils";
@@ -33,28 +38,6 @@ const EDITABLE_STATUSES: ListingStatus[] = [
 	ListingStatus.REJECTED,
 	ListingStatus.PAUSED,
 ];
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
-
-const parseNumberFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	const parsed = Number(value);
-	if (Number.isNaN(parsed)) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a number`);
-	}
-	return parsed;
-};
 
 /** Common filters for public, owner, and admin property lists. The conditions
  * use AND because searchTerm and availableFrom are independent OR-based filters. */
@@ -137,17 +120,14 @@ const buildPropertyWhere = (query: IQuery, base: Prisma.PropertyWhereInput) => {
 		conditions.push({ rentAmount: { lte: maxRent } });
 	}
 
-	if (query.availableFrom) {
-		const date = new Date(String(query.availableFrom));
-		if (Number.isNaN(date.getTime())) {
-			throw new AppError(
-				httpStatus.BAD_REQUEST,
-				"availableFrom must be a valid date",
-			);
-		}
+	const availableFrom = parseDateFilter(
+		query.availableFrom,
+		"availableFrom",
+	);
+	if (availableFrom) {
 		// A null availableFrom means the property is available at any time.
 		conditions.push({
-			OR: [{ availableFrom: { lte: date } }, { availableFrom: null }],
+			OR: [{ availableFrom: { lte: availableFrom } }, { availableFrom: null }],
 		});
 	}
 

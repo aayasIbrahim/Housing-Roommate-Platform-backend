@@ -10,6 +10,7 @@ import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
+import { assertEnumFilter, assertUuid } from "../../utils/queryFilters";
 import { userSafeSelect } from "../auth/auth.interface";
 import {
 	deleteFromCloudinary,
@@ -22,28 +23,6 @@ import type {
 	UpdateMePayload,
 } from "./user.interface";
 import { paginateUsers, userWithProfileSelect } from "./user.utils";
-
-const UUID_REGEX =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const assertUuid = (value: string, field: string) => {
-	if (!UUID_REGEX.test(value)) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
 
 const userCoreSelect = {
 	id: true,

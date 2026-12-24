@@ -12,6 +12,12 @@ import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildPaginationMeta } from "../../utils/pagination";
+import {
+	assertEnumFilter,
+	assertUuid,
+	assertUuidFilter,
+	parseIntFilter,
+} from "../../utils/queryFilters";
 import type {
 	CreateReviewPayload,
 	ModerateReviewPayload,
@@ -20,46 +26,6 @@ import type {
 	UpdateReviewPayload,
 } from "./review.interface";
 import { paginateReviews, reviewInclude } from "./review.utils";
-
-const UUID_REGEX =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const assertEnumFilter = (
-	value: unknown,
-	allowed: readonly string[],
-	field: string,
-) => {
-	if (value !== undefined && !allowed.includes(value as string)) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Invalid ${field} filter. Allowed: ${allowed.join(", ")}`,
-		);
-	}
-};
-
-const assertUuidFilter = (value: unknown, field: string) => {
-	if (value !== undefined && !UUID_REGEX.test(String(value))) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const assertUuid = (value: string, field: string) => {
-	if (!UUID_REGEX.test(value)) {
-		throw new AppError(httpStatus.BAD_REQUEST, `${field} must be a valid id`);
-	}
-};
-
-const parseRatingFilter = (value: unknown, field: string) => {
-	if (value === undefined) return undefined;
-	const parsed = Number(value);
-	if (!Number.isInteger(parsed) || parsed < 1 || parsed > 5) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`${field} must be a whole number between 1 and 5`,
-		);
-	}
-	return parsed;
-};
 
 const getReviewWithInclude = async (id: string) =>
 	prisma.review.findUniqueOrThrow({
@@ -235,8 +201,14 @@ const buildReviewWhere = (
 		conditions.push({ authorId: String(query.authorId) });
 	}
 
-	const ratingMin = parseRatingFilter(query.ratingMin, "ratingMin");
-	const ratingMax = parseRatingFilter(query.ratingMax, "ratingMax");
+	const ratingMin = parseIntFilter(query.ratingMin, "ratingMin", {
+		min: 1,
+		max: 5,
+	});
+	const ratingMax = parseIntFilter(query.ratingMax, "ratingMax", {
+		min: 1,
+		max: 5,
+	});
 	if (
 		ratingMin !== undefined &&
 		ratingMax !== undefined &&
