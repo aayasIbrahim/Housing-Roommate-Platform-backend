@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
-import { upload } from "../../lib/multer";
+import { imageUpload } from "../../lib/multer";
 import { auth, optionalAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateReques";
 import { PropertyController } from "./property.controller";
@@ -26,7 +26,7 @@ router.get("/", optionalAuth, PropertyController.getPublicProperties);
 router.post(
 	"/", 
 	auth(Role.OWNER),
-	upload.array("images", 10),
+	imageUpload.array("images", 10),
 	PropertyController.createProperty,
 );
 
@@ -75,7 +75,7 @@ router.patch(
 router.post(
 	"/:id/images",
 	auth(Role.OWNER),
-	upload.array("images", 10),
+	imageUpload.array("images", 10),
 	validateRequest(addPropertyImagesSchema),
 	PropertyController.addPropertyImages,
 );

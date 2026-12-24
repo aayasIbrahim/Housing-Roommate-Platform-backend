@@ -3,9 +3,29 @@ import path from "path";
 
 dotenv.config({ path: path.join(process.cwd(), ".env") });
 
+const parseTrustProxy = (): boolean | number => {
+	const raw = process.env.TRUST_PROXY;
+	if (raw === undefined || raw === "") {
+		return process.env.NODE_ENV === "production" ? 1 : false;
+	}
+	if (raw === "true") return true;
+	if (raw === "false") return false;
+	const hops = Number.parseInt(raw, 10);
+	return Number.isFinite(hops) && hops >= 0 ? hops : false;
+};
+
+const parsePlatformFeePercent = (): number => {
+	const raw = process.env.PLATFORM_FEE_PERCENT;
+	if (raw === undefined || raw === "") return 5;
+	const value = Number.parseFloat(raw);
+	return Number.isFinite(value) && value >= 0 && value <= 100 ? value : 5;
+};
+
 export default {
 	node_env: process.env.NODE_ENV,
 	port: process.env.PORT || "5000",
+	trust_proxy: parseTrustProxy(),
+	platform_fee_percent: parsePlatformFeePercent(),
 	rate_limit_window_ms:
 		Number.parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? "", 10) ||
 		15 * 60 * 1000,

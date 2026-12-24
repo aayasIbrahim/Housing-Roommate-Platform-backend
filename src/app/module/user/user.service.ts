@@ -9,6 +9,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { assertImageFile } from "../../utils/fileValidation";
 import { buildPaginationMeta } from "../../utils/pagination";
 import { assertEnumFilter, assertUuid } from "../../utils/queryFilters";
 import { userSafeSelect } from "../auth/auth.interface";
@@ -87,12 +88,7 @@ const uploadAvatar = async (
 		);
 	}
 
-	if (!file.mimetype.startsWith("image/")) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			"Please upload an image file (JPEG, PNG, or WEBP).",
-		);
-	}
+	assertImageFile(file);
 
 	const user = await getUserCoreOrThrow(userId);
 
