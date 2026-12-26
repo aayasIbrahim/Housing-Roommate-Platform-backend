@@ -10,6 +10,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { acquireTxLocks } from "../../utils/dbLock";
 import { buildPaginationMeta } from "../../utils/pagination";
 import {
 	assertEnumFilter,
@@ -220,48 +221,56 @@ const createBooking = async (
 		}
 	}
 
-	const activeBooking = await prisma.booking.findFirst({
-		where: {
-			propertyId: property.id,
-			seekerId,
-			status: {
-				in: [BookingStatus.PENDING, BookingStatus.APPROVED],
-			},
-		},
-		select: { id: true, status: true },
-	});
-
-	if (activeBooking) {
-		throw new AppError(
-			httpStatus.CONFLICT,
-			`You already have a ${activeBooking.status.toLowerCase()} booking for this property`,
-		);
-	}
-
-	// Reject overlap with another approved booking for the seeker.
-	// A null moveOutDate means open-ended and must also be treated as overlapping.
-	const newEnd = payload.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
-	const approvedBookings = await prisma.booking.findMany({
-		where: { seekerId, status: BookingStatus.APPROVED },
-		select: { moveInDate: true, moveOutDate: true },
-	});
-	const hasApprovedOverlap = approvedBookings.some((booking) => {
-		const existingEnd =
-			booking.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
-		return (
-			payload.moveInDate.getTime() < existingEnd &&
-			booking.moveInDate.getTime() < newEnd
-		);
-	});
-
-	if (hasApprovedOverlap) {
-		throw new AppError(
-			httpStatus.CONFLICT,
-			"You already have an approved booking overlapping these dates",
-		);
-	}
-
 	return prisma.$transaction(async (tx) => {
+		// Serialize creates per property+seeker so concurrent requests
+		// cannot both pass the duplicate/overlap checks below.
+		await acquireTxLocks(tx, [
+			`booking-property:${property.id}`,
+			`booking-seeker:${seekerId}`,
+		]);
+
+		const activeBooking = await tx.booking.findFirst({
+			where: {
+				propertyId: property.id,
+				seekerId,
+				status: {
+					in: [BookingStatus.PENDING, BookingStatus.APPROVED],
+				},
+			},
+			select: { id: true, status: true },
+		});
+
+		if (activeBooking) {
+			throw new AppError(
+				httpStatus.CONFLICT,
+				`You already have a ${activeBooking.status.toLowerCase()} booking for this property`,
+			);
+		}
+
+		// Reject overlap with another approved booking for the seeker.
+		// A null moveOutDate means open-ended and must also be treated as overlapping.
+		const newEnd =
+			payload.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
+		const approvedBookings = await tx.booking.findMany({
+			where: { seekerId, status: BookingStatus.APPROVED },
+			select: { moveInDate: true, moveOutDate: true },
+		});
+		const hasApprovedOverlap = approvedBookings.some((existing) => {
+			const existingEnd =
+				existing.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
+			return (
+				payload.moveInDate.getTime() < existingEnd &&
+				existing.moveInDate.getTime() < newEnd
+			);
+		});
+
+		if (hasApprovedOverlap) {
+			throw new AppError(
+				httpStatus.CONFLICT,
+				"You already have an approved booking overlapping these dates",
+			);
+		}
+
 		const booking = await tx.booking.create({
 			data: {
 				propertyId: property.id,
@@ -446,6 +455,12 @@ const respondToBooking = async (
 	const isApproved = payload.status === BookingStatus.APPROVED;
 
 	await prisma.$transaction(async (tx) => {
+		// Only one approval can win per property; serialize concurrent responds.
+		await acquireTxLocks(tx, [
+			`booking-property:${booking.propertyId}`,
+			`booking-seeker:${booking.seekerId}`,
+		]);
+
 		if (isApproved) {
 			const property = await tx.property.findUnique({
 				where: { id: booking.propertyId },
@@ -463,18 +478,62 @@ const respondToBooking = async (
 				);
 			}
 
-			await tx.booking.update({
-				where: { id },
+			// Re-check seeker overlap at approval time (it may have changed
+			// since the request was created).
+			const newEnd =
+				booking.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
+			const otherApproved = await tx.booking.findMany({
+				where: {
+					seekerId: booking.seekerId,
+					id: { not: id },
+					status: BookingStatus.APPROVED,
+				},
+				select: { moveInDate: true, moveOutDate: true },
+			});
+			const hasOverlap = otherApproved.some((existing) => {
+				const existingEnd =
+					existing.moveOutDate?.getTime() ?? Number.POSITIVE_INFINITY;
+				return (
+					booking.moveInDate.getTime() < existingEnd &&
+					existing.moveInDate.getTime() < newEnd
+				);
+			});
+			if (hasOverlap) {
+				throw new AppError(
+					httpStatus.CONFLICT,
+					"This seeker already has an approved booking overlapping these dates",
+				);
+			}
+
+			// Conditional updates: if a concurrent respond already handled
+			// this booking/property, count is 0 and we abort.
+			const bookingResult = await tx.booking.updateMany({
+				where: { id, status: BookingStatus.PENDING },
 				data: {
 					status: BookingStatus.APPROVED,
 					respondedAt: new Date(),
 				},
 			});
+			if (bookingResult.count === 0) {
+				throw new AppError(
+					httpStatus.BAD_REQUEST,
+					"This booking has already been responded to",
+				);
+			}
 
-			await tx.property.update({
-				where: { id: booking.propertyId },
+			const propertyResult = await tx.property.updateMany({
+				where: {
+					id: booking.propertyId,
+					status: ListingStatus.PUBLISHED,
+				},
 				data: { status: ListingStatus.RENTED },
 			});
+			if (propertyResult.count === 0) {
+				throw new AppError(
+					httpStatus.BAD_REQUEST,
+					"This property is no longer available for booking",
+				);
+			}
 
 			// Once a booking is approved, the property is unavailable.
 			// Reject remaining PENDING requests and notify each seeker.
@@ -511,13 +570,19 @@ const respondToBooking = async (
 				});
 			}
 		} else {
-			await tx.booking.update({
-				where: { id },
+			const bookingResult = await tx.booking.updateMany({
+				where: { id, status: BookingStatus.PENDING },
 				data: {
 					status: BookingStatus.REJECTED,
 					respondedAt: new Date(),
 				},
 			});
+			if (bookingResult.count === 0) {
+				throw new AppError(
+					httpStatus.BAD_REQUEST,
+					"This booking has already been responded to",
+				);
+			}
 		}
 
 		await tx.notification.create({
@@ -583,14 +648,27 @@ const cancelBooking = async (
 	}
 
 	await prisma.$transaction(async (tx) => {
-		await tx.booking.update({
-			where: { id },
+		await acquireTxLocks(tx, [`booking-property:${booking.propertyId}`]);
+
+		const cancelResult = await tx.booking.updateMany({
+			where: {
+				id,
+				status: {
+					in: [BookingStatus.PENDING, BookingStatus.APPROVED],
+				},
+			},
 			data: {
 				status: BookingStatus.CANCELLED,
 				cancelledAt: new Date(),
 				cancellationReason: payload.cancellationReason || undefined,
 			},
 		});
+		if (cancelResult.count === 0) {
+			throw new AppError(
+				httpStatus.BAD_REQUEST,
+				"This booking can no longer be cancelled",
+			);
+		}
 
 		if (wasApproved) {
 			const otherApproved = await tx.booking.count({
@@ -650,14 +728,31 @@ const completeBooking = async (ownerId: string, id: string) => {
 		);
 	}
 
+	// A stay cannot be completed before it has started; otherwise the
+	// property would be re-published while the booking is still in future.
+	if (booking.moveInDate > new Date()) {
+		throw new AppError(
+			httpStatus.BAD_REQUEST,
+			"This booking has not started yet and cannot be completed",
+		);
+	}
+
 	await prisma.$transaction(async (tx) => {
-		await tx.booking.update({
-			where: { id },
+		await acquireTxLocks(tx, [`booking-property:${booking.propertyId}`]);
+
+		const completeResult = await tx.booking.updateMany({
+			where: { id, status: BookingStatus.APPROVED },
 			data: {
 				status: BookingStatus.COMPLETED,
 				completedAt: new Date(),
 			},
 		});
+		if (completeResult.count === 0) {
+			throw new AppError(
+				httpStatus.BAD_REQUEST,
+				"This booking has already been completed or cancelled",
+			);
+		}
 
 		await tx.property.updateMany({
 			where: { id: booking.propertyId, status: ListingStatus.RENTED },

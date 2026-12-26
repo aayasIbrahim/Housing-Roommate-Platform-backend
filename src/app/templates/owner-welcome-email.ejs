@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Welcome, Owner!</title>
+    <style>
+      body { font-family: Arial, sans-serif; background: #f7f7f7; color: #333; }
+      .container { max-width: 500px; margin: 40px auto; background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+      .icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: #e6f7ec; color: #17a34a; font-size: 26px; font-weight: bold; }
+      .button { display: inline-block; margin-top: 16px; padding: 12px 24px; background: #17a34a; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold; }
+      .footer { margin-top: 30px; font-size: 12px; color: #888; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="icon">&#10003;</div>
+      <h2>Welcome aboard, <%= name %>!</h2>
+      <p>Great news — your owner application has been approved. Your Housing &amp; Roommate Platform account is now upgraded to an <strong>Owner</strong> account.</p>
+      <p>You can now list your properties, respond to booking requests, and receive payments — all from your owner dashboard.</p>
+      <% if (typeof dashboardUrl !== "undefined" && dashboardUrl) { %>
+      <p><a class="button" href="<%= dashboardUrl %>">Go to your dashboard</a></p>
+      <% } %>
+      <p>Thank you for joining Housing &amp; Roommate Platform as an owner. We are excited to have you on board!</p>
+      <div class="footer">&copy; Housing &amp; Roommate Platform. All rights reserved.</div>
+    </div>
+  </body>
+</html>

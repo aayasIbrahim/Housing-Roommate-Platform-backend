@@ -8,8 +8,11 @@ import {
 } from "../../../generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { acquireTxLocks } from "../../utils/dbLock";
+import { assertDocumentFile } from "../../utils/fileValidation";
 import { buildPaginationMeta, } from "../../utils/pagination";
 import { assertEnumFilter } from "../../utils/queryFilters";
+import { sendOwnerWelcomeEmail } from "../auth/auth.utils";
 import type { IQuery } from "../../interfaces";
 import type {
   ApplyOwnerPayload,
@@ -59,56 +62,66 @@ const apply = async (userId: string, payload: ApplyOwnerPayload) => {
   }
 
   // Only one PENDING application should exist at a time. The database has no
-  // partial unique constraint, so the service performs this check.
-  const existingApplication = await prisma.ownerApplication.findFirst({
-    where: { applicantId: userId, status: { in: [OwnerApplicationStatus.PENDING, OwnerApplicationStatus.APPROVED] } },
-    select: { id: true, status: true },
-  });
+  // partial unique constraint, so we serialize applies per user with an
+  // advisory lock inside a transaction to prevent concurrent duplicates.
+  return prisma.$transaction(async (tx) => {
+    await acquireTxLocks(tx, [`owner-application:${userId}`]);
 
-  if (existingApplication?.status === OwnerApplicationStatus.PENDING) {
-    throw new AppError(
-      httpStatus.CONFLICT,
-      "You already have a pending owner application",
-    );
-  }
-
-  if (existingApplication) {
-    throw new AppError(
-      httpStatus.CONFLICT,
-      "You already have an approved owner application",
-    );
-  }
-
-  const application = await prisma.ownerApplication.create({
-    data: {
-      applicantId: userId,
-      businessName: payload.businessName || undefined,
-      message: payload.message || undefined,
-      emailVerified: user.emailVerified,
-      verifiedAt: user.emailVerifiedAt ?? new Date(),
-    },
-    include: applicationInclude,
-  });
-
-  // Notify administrators
-  const admins = await prisma.user.findMany({
-    where: { role: Role.ADMIN },
-    select: { id: true },
-  });
-
-  if (admins.length > 0) {
-    await prisma.notification.createMany({
-      data: admins.map((admin) => ({
-        userId: admin.id,
-        type: NotificationType.OWNER_APPLICATION ,
-        title: "New owner application",
-        body: "A seeker has applied to become an owner. Please review it.",
-        data: { applicationId: application.id },
-      })),
+    const existingApplication = await tx.ownerApplication.findFirst({
+      where: {
+        applicantId: userId,
+        status: {
+          in: [OwnerApplicationStatus.PENDING, OwnerApplicationStatus.APPROVED],
+        },
+      },
+      select: { id: true, status: true },
     });
-  }
 
-  return application;
+    if (existingApplication?.status === OwnerApplicationStatus.PENDING) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        "You already have a pending owner application",
+      );
+    }
+
+    if (existingApplication) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        "You already have an approved owner application",
+      );
+    }
+
+    const application = await tx.ownerApplication.create({
+      data: {
+        applicantId: userId,
+        businessName: payload.businessName || undefined,
+        message: payload.message || undefined,
+        emailVerified: user.emailVerified,
+        verifiedAt: user.emailVerifiedAt ?? new Date(),
+      },
+      include: applicationInclude,
+    });
+
+    // Notify administrators
+    const admins = await tx.user.findMany({
+      where: { role: Role.ADMIN },
+      select: { id: true },
+    });
+
+    if (admins.length > 0) {
+      await tx.notification.createMany({
+        data: admins.map((admin) => ({
+          userId: admin.id,
+          type: NotificationType.OWNER_APPLICATION,
+          title: "New owner application",
+          body: "A seeker has applied to become an owner. Please review it.",
+          data: { applicationId: application.id },
+        })),
+      });
+    }
+
+    return application;
+  });
 };
 
 const getMyApplications = async (userId: string, query: IQuery) => {
@@ -205,7 +218,14 @@ const reviewApplication = async (
 ) => {
   const application = await prisma.ownerApplication.findUnique({
     where: { id },
-    select: { id: true, status: true, applicantId: true },
+    select: {
+      id: true,
+      status: true,
+      applicantId: true,
+      applicant: {
+        select: { email: true, firstName: true, status: true },
+      },
+    },
   });
 
   if (!application) {
@@ -228,9 +248,17 @@ const reviewApplication = async (
 
   const isApproved = payload.status === OwnerApplicationStatus.APPROVED;
 
+  if (isApproved && application.applicant.status !== "ACTIVE") {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Only an active account can be approved as an owner",
+    );
+  }
+
   await prisma.$transaction(async (tx) => {
-    await tx.ownerApplication.update({
-      where: { id },
+    // Conditional update guards against two admins reviewing concurrently.
+    const result = await tx.ownerApplication.updateMany({
+      where: { id, status: OwnerApplicationStatus.PENDING },
       data: {
         status: payload.status,
         reviewedById: adminId,
@@ -238,6 +266,13 @@ const reviewApplication = async (
         rejectionReason: isApproved ? null : payload.rejectionReason,
       },
     });
+
+    if (result.count === 0) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        "This application has already been reviewed",
+      );
+    }
 
     if (isApproved) {
       await tx.user.update({
@@ -276,6 +311,19 @@ const reviewApplication = async (
       },
     });
   });
+
+  if (isApproved && application.applicant) {
+    // Welcome email is best-effort: the approval is already committed, so
+    // a mail failure must not fail the request — just log it.
+    try {
+      await sendOwnerWelcomeEmail({
+        firstName: application.applicant.firstName,
+        email: application.applicant.email,
+      });
+    } catch (error) {
+      console.error("Failed to send owner welcome email:", error);
+    }
+  }
 
   return getApplicationById({ userId: adminId, role: Role.ADMIN }, id);
 };
@@ -353,6 +401,11 @@ const addDocuments = async (
   }
 
   await getOwnPendingApplication(userId, applicationId);
+
+  // Validate real file signatures before uploading to Cloudinary.
+  for (const file of files) {
+    assertDocumentFile(file);
+  }
 
   // If one file upload fails, clean up all successfully uploaded files;
   // otherwise, orphaned files would remain in Cloudinary because database

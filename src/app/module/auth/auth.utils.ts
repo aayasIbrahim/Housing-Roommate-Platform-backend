@@ -168,6 +168,19 @@ export const sendResetSuccessEmail = async (user: {
     `[DEV ONLY] Reset-success email for ${user.email} (SMTP not configured)`,
   );
 
+/** Sent when an admin approves an owner application (role -> OWNER). */
+export const sendOwnerWelcomeEmail = async (user: {
+  firstName: string;
+  email: string;
+}): Promise<void> =>
+  sendTemplateEmail(
+    user.email,
+    "Welcome aboard, Owner! — Housing & Roommate Platform",
+    "owner-welcome-email.ejs",
+    { name: user.firstName, dashboardUrl: config.frontend_url },
+    `[DEV ONLY] Owner welcome email for ${user.email} (SMTP not configured)`,
+  );
+
 export const createAuthTokens = (
   user: Pick<SafeUser, "id" | "email" | "role">,
 ): AuthTokens => {
@@ -239,10 +252,18 @@ export const issueOtp = async (
   await resetOtpAttempts(scope, user.email);
   await markOtpResent(scope, user.email);
 
-  if (scope === "verify-email") {
-    await sendVerificationEmail(user, otp);
-  } else {
-    await sendForgotPasswordEmail(user, otp);
+  try {
+    if (scope === "verify-email") {
+      await sendVerificationEmail(user, otp);
+    } else {
+      await sendForgotPasswordEmail(user, otp);
+    }
+  } catch (error) {
+    // Send failed (e.g. SMTP down): clear the cooldown + stored OTP so the
+    // user is not locked out for 60s because of a delivery failure.
+    await redisClient.del(resendKey(scope, user.email)).catch(() => undefined);
+    await deleteOtp(scope, user.email).catch(() => undefined);
+    throw error;
   }
 };
 

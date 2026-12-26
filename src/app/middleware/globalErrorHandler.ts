@@ -10,8 +10,6 @@ export const globalErrorHandler = async (
 	res: Response,
 	_next: NextFunction,
 ) => {
-	console.error("Error from Global Error Handler", err);
-
 	let statusCode: number = httpStatus.INTERNAL_SERVER_ERROR;
 	let errorMessage = err.message || "Internal Server Error";
 	const errorName = err.name || "Internal Server Error";
@@ -68,6 +66,11 @@ export const globalErrorHandler = async (
 		exposeMessage = true;
 	} else if (err instanceof Error) {
 		errorMessage = err.message;
+	}
+
+	// Only log server errors; expected 4xx client errors would flood logs.
+	if (statusCode >= 500) {
+		console.error("Error from Global Error Handler", err);
 	}
 
 	res.status(statusCode).json({

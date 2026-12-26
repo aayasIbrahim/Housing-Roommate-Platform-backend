@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
-import { upload } from "../../lib/multer";
+import { imageUpload } from "../../lib/multer";
 import { auth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateReques";
 import { UserController } from "./user.controller";
@@ -30,7 +30,7 @@ router.patch(
 router.post(
 	"/me/profile-image",
 	auth(),
-	upload.single("image"),
+	imageUpload.single("image"),
 	UserController.uploadAvatar,
 );
 

@@ -12,6 +12,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { assertImageFile } from "../../utils/fileValidation";
 import { buildPaginationMeta } from "../../utils/pagination";
 import {
 	assertEnumFilter,
@@ -209,6 +210,11 @@ const uploadPropertyImages = async (
 	files: Express.Multer.File[],
 	altText?: string,
 ) => {
+	// Check real file signatures before sending anything to Cloudinary.
+	for (const file of files) {
+		assertImageFile(file);
+	}
+
 	const uploadResults = await Promise.allSettled(
 		files.map((file) =>
 			uploadToCloudinary(file.buffer, `housing/properties/${propertyId}`),
@@ -656,6 +662,15 @@ const updatePropertyImage = async (
 
 	if (!image || image.propertyId !== propertyId) {
 		throw new AppError(httpStatus.NOT_FOUND, "Property image not found");
+	}
+
+	// A listing must always keep a primary image. To change the cover,
+	// set another image's isPrimary to true instead of clearing this one.
+	if (payload.isPrimary === false) {
+		throw new AppError(
+			httpStatus.BAD_REQUEST,
+			"An image cannot be unset as primary. Set another image as primary instead",
+		);
 	}
 
 	return prisma.$transaction(async (tx) => {

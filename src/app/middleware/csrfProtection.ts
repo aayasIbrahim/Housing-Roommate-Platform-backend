@@ -1,25 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
 import httpStatus from "http-status";
-import config from "../config";
 import { AppError } from "../utils/AppError";
+import { getAllowedOrigins } from "../utils/origins";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-const getAllowedOrigins = () => {
-  const origins = new Set<string>();
-
-  for (const url of [config.frontend_url, config.bak_url]) {
-    if (!url) continue;
-
-    try {
-      origins.add(new URL(url).origin);
-    } catch {
-      // Ignore malformed config values.
-    }
-  }
-
-  return origins;
-};
 
 /**
  * Origin-based CSRF protection for cookie-authenticated requests.
@@ -65,7 +49,7 @@ export const csrfProtection = (
 
   const requestOrigin = `${req.protocol}://${req.get("host")}`;
   const isSameOrigin = origin === requestOrigin;
-  const isAllowedOrigin = getAllowedOrigins().has(origin);
+  const isAllowedOrigin = getAllowedOrigins().includes(origin);
 
   if (!isSameOrigin && !isAllowedOrigin) {
     return next(

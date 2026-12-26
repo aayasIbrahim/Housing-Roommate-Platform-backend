@@ -15,6 +15,7 @@ model User {
   authProvider         AuthProvider @default(CREDENTIAL)
   status               UserStatus   @default(ACTIVE)
   needPasswordChange   Boolean      @default(false)
+  passwordChangedAt    DateTime?
   deletedAt            DateTime?
   lastLoginAt          DateTime?
   stripeAccountId      String?      @unique @db.VarChar(255)
