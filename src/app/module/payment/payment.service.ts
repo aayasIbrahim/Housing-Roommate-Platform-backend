@@ -14,6 +14,7 @@ import config from "../../config";
 import type { IQuery } from "../../interfaces";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { acquireTxLocks } from "../../utils/dbLock";
 import { buildPaginationMeta } from "../../utils/pagination";
 import {
 	assertEnumFilter,
@@ -239,9 +240,18 @@ const createPayment = async (
 			}
 			amount = Number(booking.securityDeposit.toString());
 		} else if (payload.purpose === PaymentPurpose.PLATFORM_FEE) {
-			// A platform fee tied to a booking has no snapshot amount,
-			// so the client states the fee amount.
-			amount = requirePayloadAmount(payload);
+			// Server-side fee: PLATFORM_FEE_PERCENT of the booking rent.
+			// The client must never dictate this amount.
+			const rentCents = toCents(booking.rentAmount);
+			amount = centsToAmount(
+				Math.round((rentCents * config.platform_fee_percent) / 100),
+			);
+			if (amount <= 0) {
+				throw new AppError(
+					httpStatus.BAD_REQUEST,
+					"Platform fee is not configured for this booking (PLATFORM_FEE_PERCENT must be greater than 0)",
+				);
+			}
 		} else {
 			// BOOKING / RENT — one payment covers one rental period amount.
 			amount = Number(booking.rentAmount.toString());
@@ -336,6 +346,19 @@ const createPayment = async (
 		);
 	}
 
+	// Platform cut recorded on every payment (admin revenue). A dedicated
+	// PLATFORM_FEE payment is 100% fee; rent/booking payments carry the
+	// configured percent cut; security deposits and standalone flows
+	// record the full amount only for PLATFORM_FEE.
+	const platformFeeCents =
+		payload.purpose === PaymentPurpose.PLATFORM_FEE
+			? amountCents
+			: bookingId &&
+					(payload.purpose === PaymentPurpose.RENT ||
+						payload.purpose === PaymentPurpose.BOOKING)
+				? Math.round((amountCents * config.platform_fee_percent) / 100)
+				: 0;
+
 	let payment: { id: string };
 	try {
 		payment = await prisma.payment.create({
@@ -346,11 +369,12 @@ const createPayment = async (
 				purpose: payload.purpose,
 				status: PaymentStatus.PENDING,
 				amount,
-				platformFee: 0,
+				platformFee: centsToAmount(platformFeeCents),
 				currency,
 				idempotencyKey: payload.idempotencyKey || undefined,
 				metadata: {
 					purpose: payload.purpose,
+					platformFeePercent: config.platform_fee_percent,
 					...(bookingId ? { bookingId } : {}),
 				},
 			},
@@ -706,39 +730,60 @@ const createRefund = async (
 
 	assertStripeConfigured();
 
-	// Pending refunds reserve their amount so two concurrent refunds
-	// cannot overrun the payment total.
-	const reservedRefunds = await prisma.refund.findMany({
-		where: {
-			paymentId: payment.id,
-			status: { in: [RefundStatus.PENDING, RefundStatus.SUCCEEDED] },
-		},
-		select: { amount: true },
-	});
-	const reservedCents = reservedRefunds.reduce(
-		(sum, refund) => sum + toCents(refund.amount),
-		0,
-	);
-	const refundableCents = toCents(payment.amount) - reservedCents;
+	// Reserve inside a per-payment lock so two concurrent refunds cannot
+	// both read the same refundable balance and overrun the total.
+	// The PENDING row is committed before calling Stripe, so a second
+	// request sees it as reserved even while the first is in flight.
+	const { refund, amountCents } = await prisma.$transaction(async (tx) => {
+		await acquireTxLocks(tx, [`refund-payment:${payment.id}`]);
 
-	const amountCents =
-		payload.amount === undefined ? refundableCents : toCents(payload.amount);
+		const fresh = await tx.payment.findUniqueOrThrow({
+			where: { id: payment.id },
+			select: paymentCoreSelect,
+		});
+		if (
+			fresh.status !== PaymentStatus.SUCCEEDED &&
+			fresh.status !== PaymentStatus.PARTIALLY_REFUNDED
+		) {
+			throw new AppError(
+				httpStatus.BAD_REQUEST,
+				`Only a successful payment can be refunded. Current status: ${fresh.status}`,
+			);
+		}
 
-	if (amountCents <= 0 || amountCents > refundableCents) {
-		throw new AppError(
-			httpStatus.BAD_REQUEST,
-			`Refund amount must be greater than 0 and no more than the refundable ${formatAmount({ amount: centsToAmount(refundableCents), currency: payment.currency })}`,
+		const reservedRefunds = await tx.refund.findMany({
+			where: {
+				paymentId: payment.id,
+				status: { in: [RefundStatus.PENDING, RefundStatus.SUCCEEDED] },
+			},
+			select: { amount: true },
+		});
+		const reservedCents = reservedRefunds.reduce(
+			(sum, r) => sum + toCents(r.amount),
+			0,
 		);
-	}
+		const refundableCents = toCents(fresh.amount) - reservedCents;
+		const cents =
+			payload.amount === undefined ? refundableCents : toCents(payload.amount);
 
-	const refund = await prisma.refund.create({
-		data: {
-			paymentId: payment.id,
-			status: RefundStatus.PENDING,
-			amount: centsToAmount(amountCents),
-			reason: payload.reason || undefined,
-		},
-		select: { id: true },
+		if (cents <= 0 || cents > refundableCents) {
+			throw new AppError(
+				httpStatus.BAD_REQUEST,
+				`Refund amount must be greater than 0 and no more than the refundable ${formatAmount({ amount: centsToAmount(refundableCents), currency: fresh.currency })}`,
+			);
+		}
+
+		const created = await tx.refund.create({
+			data: {
+				paymentId: payment.id,
+				status: RefundStatus.PENDING,
+				amount: centsToAmount(cents),
+				reason: payload.reason || undefined,
+			},
+			select: { id: true },
+		});
+
+		return { refund: created, amountCents: cents };
 	});
 
 	let stripeRefund: Stripe.Refund;
@@ -960,8 +1005,15 @@ const markPaymentSucceeded = async (
 	const propertyTitle = payment.booking?.property.title;
 
 	await prisma.$transaction(async (tx) => {
-		const updated = await tx.payment.update({
-			where: { id: payment.id },
+		await acquireTxLocks(tx, [`payment-webhook:${payment.id}`]);
+
+		// Atomic transition: only the first concurrent delivery wins; the
+		// loser sees count 0 and must not notify again.
+		const result = await tx.payment.updateMany({
+			where: {
+				id: payment.id,
+				status: { notIn: [...PAID_STATUSES] },
+			},
 			data: {
 				status: PaymentStatus.SUCCEEDED,
 				paidAt: new Date(),
@@ -970,6 +1022,11 @@ const markPaymentSucceeded = async (
 				failureCode: null,
 				failureMessage: null,
 			},
+		});
+		if (result.count === 0) return;
+
+		const updated = await tx.payment.findUniqueOrThrow({
+			where: { id: payment.id },
 			select: paymentCoreSelect,
 		});
 
@@ -1017,30 +1074,45 @@ const markPaymentFailed = async (
 	const wasFailed = payment.status === PaymentStatus.FAILED;
 
 	await prisma.$transaction(async (tx) => {
-		const updated = await tx.payment.update({
+		await acquireTxLocks(tx, [`payment-webhook:${payment.id}`]);
+
+		const fresh = await tx.payment.findUniqueOrThrow({
 			where: { id: payment.id },
+			select: { status: true },
+		});
+		if (PAID_STATUSES.includes(fresh.status)) return;
+		const alreadyFailed = fresh.status === PaymentStatus.FAILED;
+
+		const result = await tx.payment.updateMany({
+			where: {
+				id: payment.id,
+				status: { notIn: [...PAID_STATUSES] },
+			},
 			data: {
 				status: PaymentStatus.FAILED,
 				failureCode,
 				failureMessage,
 			},
+		});
+		if (result.count === 0 || alreadyFailed || wasFailed) return;
+
+		const updated = await tx.payment.findUniqueOrThrow({
+			where: { id: payment.id },
 			select: paymentCoreSelect,
 		});
 
-		if (!wasFailed) {
-			await notifyParties(
-				tx,
-				updated,
-				[
-					{
-						userId: payment.payerId,
-						title: "Payment failed",
-						body: `Your payment of ${formatAmount(payment)} for ${purposeLabel[payment.purpose].toLowerCase()} failed. Please try again.${failureMessage ? ` Reason: ${failureMessage}` : ""}`,
-					},
-				],
-				NotificationType.PAYMENT,
-			);
-		}
+		await notifyParties(
+			tx,
+			updated,
+			[
+				{
+					userId: payment.payerId,
+					title: "Payment failed",
+					body: `Your payment of ${formatAmount(payment)} for ${purposeLabel[payment.purpose].toLowerCase()} failed. Please try again.${failureMessage ? ` Reason: ${failureMessage}` : ""}`,
+				},
+			],
+			NotificationType.PAYMENT,
+		);
 	});
 };
 

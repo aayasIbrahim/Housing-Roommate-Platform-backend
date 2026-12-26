@@ -123,6 +123,19 @@ const verifyEmail = async (
     throw new AppError(httpStatus.BAD_REQUEST, "Email is already verified");
   }
 
+  if (user.status === UserStatus.BLOCKED) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Your account has been blocked. Please contact support.",
+    );
+  }
+  if (user.status === UserStatus.DELETED) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "This account has been deleted. Please contact support.",
+    );
+  }
+
   await assertOtpMatches("verify-email", email, payload.otp);
 
   const verifiedUser = await prisma.user.update({
@@ -144,7 +157,7 @@ const resendOtp = async (payload: { email: string }): Promise<void> => {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { firstName: true, email: true, emailVerified: true },
+    select: { firstName: true, email: true, emailVerified: true, status: true },
   });
 
   if (!user) {
@@ -153,6 +166,19 @@ const resendOtp = async (payload: { email: string }): Promise<void> => {
 
   if (user.emailVerified) {
     throw new AppError(httpStatus.BAD_REQUEST, "Email is already verified");
+  }
+
+  if (user.status === UserStatus.BLOCKED) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Your account has been blocked. Please contact support.",
+    );
+  }
+  if (user.status === UserStatus.DELETED) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "This account has been deleted. Please contact support.",
+    );
   }
 
   await issueOtp("verify-email", user);
@@ -295,15 +321,16 @@ const refreshToken = async (refreshToken: string): Promise<AuthResult> => {
     throw new AppError(httpStatus.UNAUTHORIZED, verified.error);
   }
 
-  const { userId, email } = verified.data as {
+  const { userId, email, iat } = verified.data as {
     userId: string;
     email: string;
+    iat?: number;
   };
 
   // The role is loaded from the database because a stale role claim may remain in an existing token.
   const user = await prisma.user.findUnique({
     where: { id: userId, email },
-    select: userSafeSelect,
+    select: { ...userSafeSelect, passwordChangedAt: true },
   });
 
   if (!user || user.status === UserStatus.DELETED) {
@@ -320,7 +347,21 @@ const refreshToken = async (refreshToken: string): Promise<AuthResult> => {
     );
   }
 
-  return toAuthResult(user);
+  // Refresh tokens issued before the last password change are revoked.
+  if (
+    jwtUtils.isIssuedBeforePasswordChange(
+      { iat },
+      user.passwordChangedAt,
+    )
+  ) {
+    throw new AppError(
+      httpStatus.UNAUTHORIZED,
+      "Your session has expired. Please log in again.",
+    );
+  }
+
+  const { passwordChangedAt: _revokedAt, ...safeUser } = user;
+  return toAuthResult(safeUser);
 };
 
 const forgotPassword = async (
@@ -358,10 +399,16 @@ const resetPassword = async (payload: ResetPasswordPayload): Promise<void> => {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, firstName: true, email: true, password: true },
+    select: {
+      id: true,
+      firstName: true,
+      email: true,
+      password: true,
+      status: true,
+    },
   });
 
-  if (!user?.password) {
+  if (!user?.password || user.status !== UserStatus.ACTIVE) {
     throw new AppError(httpStatus.NOT_FOUND, "User not found with this email");
   }
 
@@ -374,6 +421,8 @@ const resetPassword = async (payload: ResetPasswordPayload): Promise<void> => {
     data: {
       password: hashedPassword,
       needPasswordChange: false,
+      // Revokes all access/refresh tokens issued before this moment.
+      passwordChangedAt: new Date(),
     },
   });
 
@@ -428,6 +477,8 @@ const changePassword = async (
     data: {
       password: hashedPassword,
       needPasswordChange: false,
+      // Revokes all sessions/tokens issued before this moment.
+      passwordChangedAt: new Date(),
     },
   });
 };

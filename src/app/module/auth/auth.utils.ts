@@ -252,10 +252,18 @@ export const issueOtp = async (
   await resetOtpAttempts(scope, user.email);
   await markOtpResent(scope, user.email);
 
-  if (scope === "verify-email") {
-    await sendVerificationEmail(user, otp);
-  } else {
-    await sendForgotPasswordEmail(user, otp);
+  try {
+    if (scope === "verify-email") {
+      await sendVerificationEmail(user, otp);
+    } else {
+      await sendForgotPasswordEmail(user, otp);
+    }
+  } catch (error) {
+    // Send failed (e.g. SMTP down): clear the cooldown + stored OTP so the
+    // user is not locked out for 60s because of a delivery failure.
+    await redisClient.del(resendKey(scope, user.email)).catch(() => undefined);
+    await deleteOtp(scope, user.email).catch(() => undefined);
+    throw error;
   }
 };
 

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import type { JwtPayload } from "jsonwebtoken";
-import type { Role } from "../../generated/prisma/enums";
+import { UserStatus, type Role } from "../../generated/prisma/enums";
 import config from "../config";
 import { prisma } from "../lib/prisma";
 import { catchAsync } from "../utils/catchAsync";
@@ -64,17 +64,30 @@ export const auth = (...requiredRoles: Role[]) => {
       );
     }
 
-    if (user.status === "DELETED") {
+    if (user.status === UserStatus.DELETED) {
       throw new AppError(
         httpStatus.UNAUTHORIZED,
         "This account no longer exists. Please log in again.",
       );
     }
 
-    if (user.status === "BLOCKED") {
+    if (user.status === UserStatus.BLOCKED) {
       throw new AppError(
         httpStatus.FORBIDDEN,
         "Your account has been blocked. Please contact support.",
+      );
+    }
+
+    // Password change/reset revokes tokens issued before it.
+    if (
+      jwtUtils.isIssuedBeforePasswordChange(
+        verifiedToken.data as JwtPayload,
+        user.passwordChangedAt,
+      )
+    ) {
+      throw new AppError(
+        httpStatus.UNAUTHORIZED,
+        "Your session has expired. Please log in again.",
       );
     }
 
@@ -121,7 +134,16 @@ export const optionalAuth = catchAsync(async (req: Request, res: Response, next:
     where: { id: userId, email },
   });
 
-  if (user?.status !== "ACTIVE") {
+  if (user?.status !== UserStatus.ACTIVE) {
+    return next();
+  }
+
+  if (
+    jwtUtils.isIssuedBeforePasswordChange(
+      verifiedToken.data as JwtPayload,
+      user.passwordChangedAt,
+    )
+  ) {
     return next();
   }
 

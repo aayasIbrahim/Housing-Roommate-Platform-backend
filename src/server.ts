@@ -21,12 +21,16 @@ const connectDB = async (): Promise<void> => {
 };
 
 const connectRedis = async (): Promise<void> => {
-  // Redis is optional (OTP/rate-limit cache). Missing env vars must not
-  // stop the API from booting.
+  // OTP verify/forgot flows require Redis, so in production a missing or
+  // unreachable Redis is fatal instead of silently breaking those routes.
+  // In development we only warn so local work can continue without it.
+  const isProduction = config.node_env === "production";
+
   if (!config.redis_host) {
-    console.warn(
-      "Redis skipped: REDIS_HOST is not set in .env (see .env.example)",
-    );
+    const message =
+      "REDIS_HOST is not set in .env (see .env.example); OTP flows will fail";
+    if (isProduction) throw new Error(message);
+    console.warn(`Redis skipped: ${message}`);
     return;
   }
 
@@ -36,6 +40,11 @@ const connectRedis = async (): Promise<void> => {
     }
     console.log("Redis connected successfully");
   } catch (error) {
+    if (isProduction) {
+      throw new Error(
+        `Redis connection failed in production: ${(error as Error).message}`,
+      );
+    }
     console.warn("Redis connection failed, continuing without Redis:", error);
   }
 };
