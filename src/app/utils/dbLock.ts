@@ -13,6 +13,8 @@ export const acquireTxLocks = async (
 	const uniqueKeys = [...new Set(keys)].sort();
 
 	for (const key of uniqueKeys) {
-		await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+		// pg_advisory_xact_lock returns void, which Prisma's driver adapter
+		// cannot deserialize (P2010) — cast to text so the raw query succeeds.
+		await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text AS locked`;
 	}
 };

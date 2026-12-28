@@ -9,7 +9,10 @@ import {
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { acquireTxLocks } from "../../utils/dbLock";
-import { assertDocumentFile } from "../../utils/fileValidation";
+import {
+  assertDocumentFile,
+  sniffOwnerDocumentContentType,
+} from "../../utils/fileValidation";
 import { buildPaginationMeta, } from "../../utils/pagination";
 import { assertEnumFilter } from "../../utils/queryFilters";
 import { sendOwnerWelcomeEmail } from "../auth/auth.utils";
@@ -415,6 +418,10 @@ const addDocuments = async (
       uploadToCloudinary(
         file.buffer,
         `housing/owner-applications/${applicationId}`,
+        // Raw delivery: "auto" stores PDFs as images, and Cloudinary blocks
+        // public PDF delivery on such assets (401). Raw files stay fetchable
+        // by our authenticated preview endpoint. See getDocumentFile.
+        { resourceType: "raw" },
       ),
     ),
   );
@@ -532,6 +539,69 @@ const removeDocument = async (
   await prisma.ownerApplicationDocument.delete({ where: { id: documentId } });
 };
 
+/**
+ * Fetches a stored document's bytes for preview/download streaming.
+ * Access: ADMIN or the applicant. Cloudinary public URLs cannot be used
+ * for previews (PDF delivery is ACL-blocked, raw files download instead),
+ * so the browser only ever talks to this authenticated endpoint.
+ */
+const getDocumentFile = async (
+  requester: Requester,
+  applicationId: string,
+  documentId: string,
+) => {
+  const document = await prisma.ownerApplicationDocument.findUnique({
+    where: { id: documentId },
+    include: {
+      application: { select: { applicantId: true } },
+    },
+  });
+
+  if (!document || document.applicationId !== applicationId) {
+    throw new AppError(httpStatus.NOT_FOUND, "Document not found");
+  }
+
+  if (
+    requester.role !== Role.ADMIN &&
+    document.application.applicantId !== requester.userId
+  ) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "You don't have permission to access this document",
+    );
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(document.fileUrl);
+  } catch {
+    throw new AppError(
+      httpStatus.BAD_GATEWAY,
+      "Could not fetch the stored document. Please try again later.",
+    );
+  }
+  if (!upstream.ok) {
+    // Legacy documents uploaded as Cloudinary images are ACL-blocked (401)
+    // when the original PDF is requested directly.
+    throw new AppError(
+      httpStatus.BAD_GATEWAY,
+      "This document cannot be streamed from storage right now.",
+    );
+  }
+
+  const buffer = Buffer.from(await upstream.arrayBuffer());
+  const sniffed = sniffOwnerDocumentContentType(buffer);
+  const baseName =
+    document.filePublicId?.split("/").pop()?.replace(/\.[^.]+$/, "") ||
+    "document";
+
+  return {
+    buffer,
+    contentType: sniffed?.contentType ?? "application/octet-stream",
+    fileName: sniffed ? `${baseName}.${sniffed.extension}` : baseName,
+  };
+};
+
 export const OwnerApplicationService = {
   apply,
   discardApplication,
@@ -542,4 +612,5 @@ export const OwnerApplicationService = {
   withdrawApplication,
   addDocuments,
   removeDocument,
+  getDocumentFile,
 };

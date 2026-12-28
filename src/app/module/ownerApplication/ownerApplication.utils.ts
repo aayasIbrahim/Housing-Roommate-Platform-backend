@@ -25,6 +25,7 @@ export type UploadedFile = {
 export const uploadToCloudinary = async (
   buffer: Buffer,
   folder: string,
+  options?: { resourceType?: "auto" | "raw" | "image" },
 ): Promise<UploadedFile> => {
   if (!isCloudinaryConfigured()) {
     if (config.node_env !== "production") {
@@ -45,7 +46,7 @@ export const uploadToCloudinary = async (
 
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: "auto" },
+      { folder, resource_type: options?.resourceType ?? "auto" },
       (error: any, result: any) => {
         if (error || !result) {
           reject(
@@ -76,7 +77,14 @@ export const deleteFromCloudinary = async (
   }
 
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: "auto" });
+    // Owner documents are stored as "raw"; avatars/property photos as
+    // images. Try each type until Cloudinary confirms deletion.
+    for (const resourceType of ["raw", "image", "video"] as const) {
+      const result = await cloudinary.uploader.destroy(publicId, {
+        resource_type: resourceType,
+      });
+      if (result?.result === "ok") break;
+    }
   } catch (error) {
     // Do not block database row deletion; continue even if Cloudinary deletion fails.
     console.error("Failed to delete file from Cloudinary:", error);

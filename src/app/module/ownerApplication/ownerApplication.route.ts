@@ -61,6 +61,14 @@ router.post(
   OwnerApplicationController.addDocuments,
 );
 
+// Stream a document for in-browser preview (?download=1 to force download).
+// ADMIN or the applicant; files are served by this API, never hot-linked.
+router.get(
+  "/:id/documents/:documentId/file",
+  auth(),
+  OwnerApplicationController.previewDocument,
+);
+
 router.delete(
   "/:id/documents/:documentId",
   auth(Role.SEEKER, Role.OWNER),

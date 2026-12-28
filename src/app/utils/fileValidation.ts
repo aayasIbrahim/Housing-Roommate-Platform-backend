@@ -41,6 +41,48 @@ const isSupportedDocumentBuffer = (buffer: Buffer): boolean => {
 	return isPdf || isDoc || isDocx;
 };
 
+/**
+ * Sniffs the real content type of a stored owner-application document
+ * (PDF/DOC/DOCX), used when streaming it back for preview/download.
+ * Returns null for anything else.
+ */
+export const sniffOwnerDocumentContentType = (
+	buffer: Buffer,
+): { contentType: string; extension: string } | null => {
+	if (buffer.subarray(0, 4).toString("ascii") === "%PDF") {
+		return { contentType: "application/pdf", extension: "pdf" };
+	}
+	if (
+		buffer.length >= 12 &&
+		buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+		buffer.subarray(8, 12).toString("ascii") === "WEBP"
+	) {
+		return { contentType: "image/webp", extension: "webp" };
+	}
+	if (startsWith(buffer, [0xff, 0xd8, 0xff])) {
+		return { contentType: "image/jpeg", extension: "jpg" };
+	}
+	if (
+		startsWith(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+	) {
+		return { contentType: "image/png", extension: "png" };
+	}
+	if (startsWith(buffer, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+		return {
+			contentType: "application/msword",
+			extension: "doc",
+		};
+	}
+	if (startsWith(buffer, [0x50, 0x4b, 0x03, 0x04])) {
+		return {
+			contentType:
+				"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			extension: "docx",
+		};
+	}
+	return null;
+};
+
 /** Validates that an uploaded image matches its declared/real image format. */
 export const assertImageFile = (file: Express.Multer.File): void => {
 	const isAllowedMime = ["image/jpeg", "image/png", "image/webp"].includes(

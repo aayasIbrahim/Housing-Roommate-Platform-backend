@@ -184,6 +184,29 @@ const addDocuments = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const previewDocument = catchAsync(async (req: Request, res: Response) => {
+	const user = getUserOrThrow(req);
+
+	const { buffer, contentType, fileName } =
+		await OwnerApplicationService.getDocumentFile(
+			{ userId: user.userId, role: user.role },
+			req.params.id as string,
+			req.params.documentId as string,
+		);
+
+	const disposition =
+		req.query.download === "1" ? "attachment" : "inline";
+	res.setHeader("Content-Type", contentType);
+	res.setHeader(
+		"Content-Disposition",
+		`${disposition}; filename="${fileName}"`,
+	);
+	res.setHeader("Content-Length", buffer.length);
+	res.setHeader("Cache-Control", "private, max-age=0");
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	res.status(httpStatus.OK).send(buffer);
+});
+
 const removeDocument = catchAsync(async (req: Request, res: Response) => {
 	const user = getUserOrThrow(req);
 
@@ -210,4 +233,5 @@ export const OwnerApplicationController = {
 	withdrawApplication,
 	addDocuments,
 	removeDocument,
+	previewDocument,
 };
