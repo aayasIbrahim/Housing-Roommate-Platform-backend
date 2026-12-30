@@ -918,6 +918,82 @@ const createRefund = async (
 	});
 };
 
+/** ADMIN cancels a checkout that has not been paid yet (PENDING/PROCESSING).
+ * Paid payments are handled via refund instead — Stripe stays the source of
+ * truth for succeeded/failed payments. Audited; the payer is notified. */
+const adminCancelPayment = async (
+	adminId: string,
+	paymentId: string,
+	ipAddress?: string,
+) => {
+	const payment = await getPaymentOrThrow(paymentId);
+
+	if (
+		payment.status !== PaymentStatus.PENDING &&
+		payment.status !== PaymentStatus.PROCESSING
+	) {
+		throw new AppError(
+			httpStatus.BAD_REQUEST,
+			`Only a pending or processing payment can be cancelled by admin. Current status: ${payment.status}`,
+		);
+	}
+
+	await prisma.$transaction(async (tx) => {
+		await acquireTxLocks(tx, [`payment-webhook:${payment.id}`]);
+
+		const result = await tx.payment.updateMany({
+			where: {
+				id: payment.id,
+				status: {
+					in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING],
+				},
+			},
+			data: { status: PaymentStatus.CANCELLED },
+		});
+		if (result.count === 0) {
+			throw new AppError(
+				httpStatus.BAD_REQUEST,
+				"This payment can no longer be cancelled",
+			);
+		}
+
+		await tx.adminAuditLog.create({
+			data: {
+				actorId: adminId,
+				action: "PAYMENT_CANCELLED",
+				targetType: AdminAuditType.PAYMENT,
+				targetId: payment.id,
+				details: {
+					payerId: payment.payerId,
+					ownerId: payment.ownerId,
+					bookingId: payment.bookingId,
+					purpose: payment.purpose,
+					previousStatus: payment.status,
+					amount: centsToAmount(toCents(payment.amount)),
+					currency: payment.currency,
+					stripeCheckoutSessionId: payment.stripeCheckoutSessionId ?? null,
+				},
+				ipAddress,
+			},
+		});
+
+		await tx.notification.create({
+			data: {
+				userId: payment.payerId,
+				type: NotificationType.PAYMENT,
+				title: "Payment cancelled by admin",
+				body: `Your payment of ${formatAmount(payment)} for ${purposeLabel[payment.purpose].toLowerCase()} was cancelled by an admin. Please contact support if this was a mistake.`,
+				data: {
+					...paymentNotificationData(payment),
+					status: PaymentStatus.CANCELLED,
+				},
+			},
+		});
+	});
+
+	return getPaymentWithInclude(payment.id);
+};
+
 /* ------------------------------------------------------------------ */
 /* Stripe webhook                                                      */
 /* ------------------------------------------------------------------ */
@@ -1444,5 +1520,6 @@ export const PaymentService = {
 	getAllPayments,
 	getPaymentById,
 	createRefund,
+	adminCancelPayment,
 	processWebhookEvent,
 };

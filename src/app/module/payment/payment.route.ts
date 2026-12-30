@@ -48,4 +48,11 @@ router.post(
 	PaymentController.createRefund,
 );
 
+// ADMIN cancels an unpaid checkout (PENDING/PROCESSING only; audited)
+router.post(
+	"/:id/admin-cancel",
+	auth(Role.ADMIN),
+	PaymentController.adminCancelPayment,
+);
+
 export const PaymentRoutes = router;

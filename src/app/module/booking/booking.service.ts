@@ -1,5 +1,6 @@
 import httpStatus from "http-status";
 import {
+	AdminAuditType,
 	BookingStatus,
 	ListingStatus,
 	NotificationType,
@@ -608,25 +609,34 @@ const respondToBooking = async (
 };
 
 /** The seeker or owner can cancel a PENDING/APPROVED booking.
- * Canceling an APPROVED booking makes the property PUBLISHED again. */
+ * Canceling an APPROVED booking makes the property PUBLISHED again.
+ * ADMIN can cancel any booking (audited; both parties are notified). */
 const cancelBooking = async (
-	userId: string,
+	requester: Requester,
 	id: string,
 	payload: CancelBookingPayload,
+	ipAddress?: string,
 ) => {
+	const { userId } = requester;
+	const isAdmin = requester.role === Role.ADMIN;
+
 	const booking = await getBookingOrThrow(id);
 
 	const isSeeker = booking.seekerId === userId;
 	const isOwner = booking.ownerId === userId;
 
-	if (!isSeeker && !isOwner) {
+	if (!isAdmin && !isSeeker && !isOwner) {
 		throw new AppError(
 			httpStatus.FORBIDDEN,
 			"You can only cancel your own bookings",
 		);
 	}
 
-	await assertNotExpired(booking);
+	// An admin override can still cancel an overdue PENDING booking instead
+	// of being blocked by the lazy-expiry error.
+	if (!isAdmin) {
+		await assertNotExpired(booking);
+	}
 
 	if (
 		booking.status !== BookingStatus.PENDING &&
@@ -689,21 +699,57 @@ const cancelBooking = async (
 			}
 		}
 
-		await tx.notification.create({
-			data: {
-				userId: isSeeker ? booking.ownerId : booking.seekerId,
-				type: NotificationType.BOOKING,
-				title: "Booking cancelled",
-				body: payload.cancellationReason
-					? `A booking was cancelled. Reason: ${payload.cancellationReason}`
-					: "A booking was cancelled.",
+		if (isAdmin) {
+			await tx.adminAuditLog.create({
 				data: {
-					bookingId: id,
-					propertyId: booking.propertyId,
-					status: BookingStatus.CANCELLED,
+					actorId: userId,
+					action: "BOOKING_CANCELLED",
+					targetType: AdminAuditType.BOOKING,
+					targetId: id,
+					details: {
+						propertyId: booking.propertyId,
+						seekerId: booking.seekerId,
+						ownerId: booking.ownerId,
+						previousStatus: booking.status,
+						cancellationReason: payload.cancellationReason ?? null,
+					},
+					ipAddress,
 				},
-			},
-		});
+			});
+
+			// Neither party cancelled it, so both are notified.
+			await tx.notification.createMany({
+				data: [booking.seekerId, booking.ownerId].map((partyId) => ({
+					userId: partyId,
+					type: NotificationType.BOOKING,
+					title: "Booking cancelled by admin",
+					body: payload.cancellationReason
+						? `Your booking was cancelled by an admin. Reason: ${payload.cancellationReason}`
+						: "Your booking was cancelled by an admin.",
+					data: {
+						bookingId: id,
+						propertyId: booking.propertyId,
+						status: BookingStatus.CANCELLED,
+					},
+				})),
+			});
+		} else {
+			await tx.notification.create({
+				data: {
+					userId: isSeeker ? booking.ownerId : booking.seekerId,
+					type: NotificationType.BOOKING,
+					title: "Booking cancelled",
+					body: payload.cancellationReason
+						? `A booking was cancelled. Reason: ${payload.cancellationReason}`
+						: "A booking was cancelled.",
+					data: {
+						bookingId: id,
+						propertyId: booking.propertyId,
+						status: BookingStatus.CANCELLED,
+					},
+				},
+			});
+		}
 	});
 
 	return getBookingWithInclude(id);

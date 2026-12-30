@@ -48,10 +48,11 @@ router.patch(
 	BookingController.respondToBooking,
 );
 
-// The seeker or owner cancels (only PENDING/APPROVED bookings)
+// The seeker or owner cancels (only PENDING/APPROVED bookings);
+// ADMIN can cancel any booking (audited)
 router.post(
 	"/:id/cancel",
-	auth(Role.SEEKER, Role.OWNER),
+	auth(Role.SEEKER, Role.OWNER, Role.ADMIN),
 	validateRequest(cancelBookingSchema),
 	BookingController.cancelBooking,
 );

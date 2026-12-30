@@ -101,6 +101,24 @@ const createRefund = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+/** ADMIN cancels an unpaid (PENDING/PROCESSING) payment. Audited. */
+const adminCancelPayment = catchAsync(async (req: Request, res: Response) => {
+	const user = getUserOrThrow(req);
+
+	const payment = await PaymentService.adminCancelPayment(
+		user.userId,
+		req.params.id as string,
+		req.ip,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Payment cancelled successfully",
+		data: payment,
+	});
+});
+
 /**
  * Stripe webhook entry point. Registered in app.ts with express.raw()
  * before express.json() so the raw body is available for signature
@@ -138,5 +156,6 @@ export const PaymentController = {
 	getAllPayments,
 	getPaymentById,
 	createRefund,
+	adminCancelPayment,
 	handleStripeWebhook,
 };

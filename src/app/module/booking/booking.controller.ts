@@ -101,9 +101,10 @@ const cancelBooking = catchAsync(async (req: Request, res: Response) => {
 	const user = getUserOrThrow(req);
 
 	const booking = await BookingService.cancelBooking(
-		user.userId,
+		{ userId: user.userId, role: user.role },
 		req.params.id as string,
 		req.body ?? {},
+		req.ip,
 	);
 
 	sendResponse(res, {
