@@ -20,7 +20,7 @@ router.get("/my", auth(Role.OWNER), PropertyController.getMyProperties);
 router.get("/admin/all", auth(Role.ADMIN), PropertyController.getAllProperties);
 
 // Public listings — only PUBLISHED properties (?city=Dhaka&minRent=100&maxRent=500&propertyType=APARTMENT)
-router.get("/", optionalAuth, PropertyController.getPublicProperties);
+router.get("/",  PropertyController.getPublicProperties);
 
 // OWNER creates a new listing — multipart 'data' JSON string plus 'images' files, or plain JSON
 router.post(
