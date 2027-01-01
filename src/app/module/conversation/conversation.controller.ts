@@ -1,5 +1,10 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
+import {
+	emitMessageDeleted,
+	emitMessagesRead,
+	emitNewMessage,
+} from "../../lib/socket";
 import { catchAsync } from "../../utils/catchAsync";
 import { getUserOrThrow } from "../../utils/getUserOrThrow";
 import { sendResponse } from "../../utils/sendResponse";
@@ -12,6 +17,23 @@ const createConversation = catchAsync(async (req: Request, res: Response) => {
 		user.userId,
 		req.body,
 	);
+
+	// If this call sent the optional first message, push it to the owner's
+	// realtime sessions (no-op when Socket.IO is disabled). Fire-and-forget:
+	// persistence already succeeded, delivery failure must not fail the REST
+	// response. emitNewMessage never throws.
+	const conv = conversation as unknown as {
+		id: string;
+		seekerId?: string;
+		ownerId?: string;
+		lastMessage?: { senderId: string } | null;
+	};
+	if (conv.lastMessage && conv.lastMessage.senderId === user.userId) {
+		void emitNewMessage(conv.id, conv.lastMessage, {
+			seekerId: conv.seekerId,
+			ownerId: conv.ownerId,
+		});
+	}
 
 	sendResponse(res, {
 		success: true,
@@ -90,6 +112,10 @@ const sendMessage = catchAsync(async (req: Request, res: Response) => {
 		req.body,
 	);
 
+	// Realtime delivery to the other participant (and sender's other
+	// devices). Best-effort — the message is already persisted.
+	void emitNewMessage(message.conversationId, message);
+
 	sendResponse(res, {
 		success: true,
 		statusCode: httpStatus.CREATED,
@@ -124,6 +150,15 @@ const markAsRead = catchAsync(async (req: Request, res: Response) => {
 		req.params.id as string,
 	);
 
+	if (data.updatedCount > 0) {
+		void emitMessagesRead(
+			data.conversationId,
+			user.userId,
+			new Date().toISOString(),
+			data.updatedCount,
+		);
+	}
+
 	sendResponse(res, {
 		success: true,
 		statusCode: httpStatus.OK,
@@ -139,6 +174,12 @@ const deleteMessage = catchAsync(async (req: Request, res: Response) => {
 		{ userId: user.userId, role: user.role },
 		req.params.id as string,
 		req.params.messageId as string,
+	);
+
+	void emitMessageDeleted(
+		req.params.id as string,
+		req.params.messageId as string,
+		user.userId,
 	);
 
 	sendResponse(res, {

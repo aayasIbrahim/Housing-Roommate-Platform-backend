@@ -88,6 +88,9 @@ model Message {
   id             String       @id @default(uuid()) @db.Uuid
   conversationId String       @db.Uuid
   senderId       String       @db.Uuid
+  // Client-generated idempotency key (nullable for legacy rows). Unique so a
+  // retried send after a lost ack cannot create a duplicate message.
+  clientMessageId String?     @unique @db.Uuid
   body           String       @db.Text
   readAt         DateTime?
   createdAt      DateTime     @default(now())

@@ -9,7 +9,8 @@ import { globalErrorHandler } from "./app/middleware/globalErrorHandler";
 import { notFound } from "./app/middleware/notFound";
 import { apiRateLimiter } from "./app/middleware/rateLimiter";
 
-import { getAllowedOrigins } from "./app/utils/origins";
+import { getSocketServer } from "./app/lib/socket";
+import { corsOrigin } from "./app/utils/origins";
 import { sendResponse } from "./app/utils/sendResponse";
 import { AdminRoutes } from "./app/module/admin/admin.route";
 import { AuthRoutes } from "./app/module/auth/auth.route";
@@ -32,17 +33,11 @@ const app: Application = express();
 // so req.ip and req.protocol reflect the real client.
 app.set("trust proxy", config.trust_proxy ?? false);
 
-const allowedOrigins = getAllowedOrigins();
+// Shared with Socket.IO (src/app/lib/socket.ts) so REST and realtime
+// enforce the same origin allowlist.
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow non-browser clients (no Origin header) and listed origins.
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error("Not allowed by CORS"));
-    },
+    origin: corsOrigin,
     credentials: true,
   }),
 );
@@ -89,6 +84,10 @@ app.get("/health", async (_req, res) => {
       timestamp: new Date().toISOString(),
       environment: config.node_env,
       database,
+      realtime: {
+        enabled: Boolean(getSocketServer()),
+        connections: getSocketServer()?.engine.clientsCount ?? 0,
+      },
     },
   });
 });

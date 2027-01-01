@@ -1,6 +1,8 @@
-import type { Server } from "http";
+import { createServer, type Server } from "http";
 import app from "./app";
 import config from "./app/config";
+import { closeSocketServer, initSocketServer } from "./app/lib/socket";
+import { registerConversationSocket } from "./app/module/conversation/conversation.socket";
 import {
   deleteUnverifiedOwnerApplications,
   expirePendingBookings,
@@ -56,6 +58,13 @@ const gracefulShutdown = async (signal: string): Promise<void> => {
     process.exit(0);
   }
 
+  // Disconnect realtime clients first so they reconnect cleanly to another
+  // replica instead of hanging on a half-closed HTTP server. Closing the
+  // Socket.IO server also closes the underlying HTTP server, so the
+  // server.close callback below may report ERR_SERVER_NOT_RUNNING — its
+  // cleanup body still runs.
+  await closeSocketServer().catch(() => undefined);
+
   server.close(async () => {
     try {
       await prisma.$disconnect();
@@ -84,7 +93,14 @@ const bootstrap = async (): Promise<void> => {
 
   const port = Number(config.port) || 5000;
 
-  server = app.listen(port, () => {
+  // REST and Socket.IO share one HTTP server (same port, /socket.io path).
+  const httpServer = createServer(app);
+  const io = await initSocketServer(httpServer);
+  if (io) {
+    registerConversationSocket(io);
+  }
+
+  server = httpServer.listen(port, () => {
     console.log(`Server is running on port ${port}`);
   });
 };

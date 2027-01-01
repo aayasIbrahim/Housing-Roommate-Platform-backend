@@ -14,6 +14,12 @@ const parseTrustProxy = (): boolean | number => {
 	return Number.isFinite(hops) && hops >= 0 ? hops : false;
 };
 
+const parseSocketEnabled = (): boolean => {
+	const raw = process.env.SOCKET_IO_ENABLED;
+	if (raw === undefined || raw === "") return true;
+	return raw.trim().toLowerCase() !== "false";
+};
+
 const parsePlatformFeePercent = (): number => {
 	const raw = process.env.PLATFORM_FEE_PERCENT;
 	if (raw === undefined || raw === "") return 5;
@@ -25,6 +31,12 @@ export default {
 	node_env: process.env.NODE_ENV,
 	port: process.env.PORT || "5000",
 	trust_proxy: parseTrustProxy(),
+	// Socket.IO realtime transport. Can be disabled as a kill-switch; the
+	// REST conversation endpoints keep working either way.
+	socket_enabled: parseSocketEnabled(),
+	// Max socket-sent messages per user per minute (server-side enforced).
+	socket_message_rate_limit_max:
+		Number.parseInt(process.env.SOCKET_MESSAGE_RATE_LIMIT_MAX ?? "", 10) || 60,
 	platform_fee_percent: parsePlatformFeePercent(),
 	rate_limit_window_ms:
 		Number.parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? "", 10) ||

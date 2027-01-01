@@ -1,3 +1,4 @@
+import type { CorsOptions } from "cors";
 import config from "../config";
 
 /**
@@ -18,4 +19,20 @@ export const getAllowedOrigins = (): string[] => {
 	}
 
 	return [...origins];
+};
+
+/**
+ * Shared CORS origin callback for Express and Socket.IO so both transports
+ * enforce exactly the same browser-origin allowlist. Non-browser clients
+ * (no Origin header) are allowed, matching the REST behaviour.
+ */
+export const corsOrigin: NonNullable<CorsOptions["origin"]> = (
+	origin,
+	callback,
+) => {
+	if (!origin || getAllowedOrigins().includes(origin)) {
+		callback(null, true);
+		return;
+	}
+	callback(new Error("Not allowed by CORS"));
 };

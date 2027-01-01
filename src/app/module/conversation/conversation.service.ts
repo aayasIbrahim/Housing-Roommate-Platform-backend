@@ -103,13 +103,28 @@ const createMessageWithNotification = async (
 		propertyTitle: string;
 		senderName: string;
 		body: string;
+		clientMessageId?: string;
 	},
 ) => {
+	// Idempotent retry: a client that never received the ack (connection
+	// dropped mid-send) resends with the same clientMessageId and gets the
+	// already-saved message back instead of a duplicate + duplicate
+	// notification. The unique constraint on clientMessageId is the final
+	// guard against concurrent retries.
+	if (args.clientMessageId) {
+		const existing = await tx.message.findUnique({
+			where: { clientMessageId: args.clientMessageId },
+			include: messageInclude,
+		});
+		if (existing) return existing;
+	}
+
 	const message = await tx.message.create({
 		data: {
 			conversationId: args.conversationId,
 			senderId: args.senderId,
 			body: args.body,
+			clientMessageId: args.clientMessageId,
 		},
 		include: messageInclude,
 	});
@@ -230,6 +245,7 @@ const createConversation = async (
 						propertyTitle: property.title,
 						senderName: fullName(sender),
 						body: payload.message,
+						clientMessageId: payload.clientMessageId,
 					});
 				}
 			});
@@ -258,6 +274,7 @@ const createConversation = async (
 				propertyTitle: property.title,
 				senderName: fullName(sender),
 				body: payload.message,
+				clientMessageId: payload.clientMessageId,
 			});
 		}
 
@@ -432,6 +449,7 @@ const sendMessage = async (
 			propertyTitle: conversation.property.title,
 			senderName,
 			body: payload.body,
+			clientMessageId: payload.clientMessageId,
 		}),
 	);
 };
